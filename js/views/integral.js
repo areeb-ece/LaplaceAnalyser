@@ -10,7 +10,7 @@ import { mathLayer } from "../math.js";
 import { legendDom } from "../legend.js";
 import { fitCanvas, planeFrame, fitWindow, drawPlane, arrow, trace } from "../plot2d.js";
 import { evalTransformAt, impulseAt } from "../lib/analyse.js";
-import { texComplex, impTex } from "../lib/tex.js";
+import { texComplex, texTime, impTex } from "../lib/tex.js";
 import { probePath, indexAt } from "../probe.js";
 
 const ARROWS = 40; // slices the time window is cut into, one arrow each
@@ -52,13 +52,13 @@ export function paintIntegral(g, state, o, cache) {
 export function integralLegend(state) {
   const { model, time } = state, path = probePath(state), i = indexAt(path, time.t), { F, finite } = closedForm(state);
   const last = { re: path.ir[path.n], im: path.ii[path.n] };
-  const off = finite ? Math.hypot(last.re - F.re, last.im - F.im) / Math.max(Math.hypot(F.re, F.im), 1e-12) : Infinity;
+  const off = finite ? Math.hypot(last.re - F.re, last.im - F.im) / Math.max(Math.hypot(F.re, F.im), 1e-300) : Infinity;
   const [status, word, note] = path.status === "converges" ? (off <= 0.01 ? ["ok", "Converges", `to ${model.cap}(s)`] : ["warn", "Converging slowly", "this close to the edge of the region"])
     : path.status === "boundary" ? ["warn", "Never settles", "s is on the edge of the region of convergence"]
     : ["danger", "Diverges", `the value of ${model.cap}(s) here is its analytic continuation`];
   const kicked = model.kicks.some((k) => k.T === 0);
   return [
-    { mark: "arrow", role: "integral", tint: true, tex: `\\int_{${kicked ? "0^-" : "0"}}^{${time.t.toFixed(2)}} ${model.sig}(\\tau)\\,e^{-s\\tau}\\,d\\tau = ${texComplex({ re: path.ir[i], im: path.ii[i] }, 3)}` },
+    { mark: "arrow", role: "integral", tint: true, tex: `\\int_{${kicked ? "0^-" : "0"}}^{${texTime(time.t, time.tMax)}} ${model.sig}(\\tau)\\,e^{-s\\tau}\\,d\\tau = ${texComplex({ re: path.ir[i], im: path.ii[i] }, 3)}` },
     // what each impulse adds, all at once at its time: the first arrow, or a jump in the chain
     ...model.kicks.map((k) => ({ mark: "arrow", role: "integral", text: k.T ? `At t = ${+k.T.toPrecision(4)},` : "First, at t = 0,", tex: `${impTex(k.imp, k.T)} \\to ${texComplex(k.T ? impulseAt(k, state.probe) : path.kick, 3)}` })),
     { mark: "diamond", role: "value", tint: true, tex: `${model.cap}(s) = ${finite ? texComplex(F, 3) : "\\infty"}` },

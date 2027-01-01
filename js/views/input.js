@@ -7,7 +7,7 @@ import { m, tex } from "../math.js";
 import { mathField } from "../mathfield.js";
 import { parseEquation } from "../lib/parse.js";
 import { odeFromAst } from "../lib/ode.js";
-import { PRESETS } from "../lib/presets.js";
+import { PRESETS, DEFAULT_PRESET } from "../lib/presets.js";
 
 // The keys under the box: what each shows (as maths), what it is called, and what it types.
 const KEY = {
@@ -46,13 +46,15 @@ export default {
     const label = h("label", { class: "sd-label", for: "inExpr" });
     let order = 2, timer = 0, waiting = false, synced = null, boxes = [];
     const mode = () => MODES.find((x) => x.id === store.state.input.mode);
-    // what the boxes hold goes to the store a moment after the last key, or at once on Enter
+    // what the boxes hold goes to the store a moment after the last key, or at once on
+    // Enter. A starting value whose box is gone for now (the equation is being retyped, so
+    // its order drops for a moment) is kept for when the box comes back.
     const send = () => {
       clearTimeout(timer);
       waiting = false;
       synced = expr.text();
       const part = { [mode().field]: synced };
-      if (mode().id === "ode" && boxes.length) { for (const b of boxes) b.sent = b.field.text() || "0"; part.ics = boxes.map((b) => b.sent); }
+      if (mode().id === "ode" && boxes.length) { for (const b of boxes) b.sent = b.field.text() || "0"; part.ics = [...boxes.map((b) => b.sent), ...store.state.input.ics.slice(boxes.length)]; }
       actions.setInput(part);
     };
     const later = () => { clearTimeout(timer); waiting = true; timer = setTimeout(send, 180); };
@@ -69,9 +71,17 @@ export default {
     const examples = h("select", { id: "inExamples" }, h("option", { value: "", text: "Load an example…" }),
       [...new Set(PRESETS.map((p) => p.group))].map((g) => h("optgroup", { label: g }, PRESETS.filter((p) => p.group === g).map((p) => h("option", { value: p.id, text: p.name })))));
     examples.addEventListener("change", () => {
-      if (examples.value) { clearTimeout(timer); waiting = false; actions.loadPreset(examples.value); draw(); }
+      if (!examples.value) return;
+      if (waiting) send(); // what was typed last is part of what can be brought back
+      const now = store.state.input;
+      if (!store.state.preset && now[mode().field] !== DEFAULT_PRESET.input[mode().field]) typed = now;
+      actions.loadPreset(examples.value);
+      draw();
       examples.value = "";
     });
+    // An example takes the place of what was typed, so what was typed can be had back.
+    let typed = null;
+    const back = h("button", { class: "sd-btn sd-ghost sd-small", type: "button", hidden: true, text: "Back to what you typed", on: { click: () => { const was = typed; typed = null; actions.setInput(was); draw(); examples.focus(); } } });
     // what the loaded example models; words with maths between $ signs
     const about = h("p", { class: "sd-hint about", hidden: true });
     const told = (text) => text.split("$").map((part, i) => (i % 2 ? m(part) : part));
@@ -79,7 +89,7 @@ export default {
       seg,
       h("div", { class: "sd-field" }, label, expr.el, keys, hint),
       error, ics,
-      h("div", { class: "sd-field" }, h("label", { class: "sd-label", for: "inExamples", text: "Examples" }), h("span", { class: "sd-select sd-small" }, examples), about)));
+      h("div", { class: "sd-field" }, h("label", { class: "sd-label", for: "inExamples", text: "Examples" }), h("span", { class: "sd-select sd-small" }, examples), about, back)));
 
     // the starting values: one small box each, read the same way as the big one
     function drawIcs(input) {
@@ -125,6 +135,7 @@ export default {
       if (input.mode === "ode") drawIcs(input);
       error.hidden = !message;
       error.textContent = message || "";
+      back.hidden = !typed;
       const preset = PRESETS.find((p) => p.id === store.state.preset);
       about.hidden = !preset;
       if (preset && about.dataset.id !== preset.id) { about.dataset.id = preset.id; about.replaceChildren(h("b", { text: preset.name + ". " }), ...told(preset.note)); }

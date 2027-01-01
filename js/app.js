@@ -7,7 +7,7 @@ import { onThemeChange } from "./palette.js";
 import { tex } from "./math.js";
 import { createExporter } from "./export/dialog.js";
 import { analyse } from "./lib/analyse.js";
-import { fmt } from "./lib/tex.js";
+import { fmt, texTime } from "./lib/tex.js";
 import { PRESETS, DEFAULT_PRESET } from "./lib/presets.js";
 import input from "./views/input.js";
 import steps from "./views/steps.js";
@@ -27,29 +27,30 @@ const LAYOUTS = {
   ode: () => row([0.32, 0.34, 0.34], col([0.54, 0.46], stack("input"), stack("steps")), col([0.5, 0.5], stack("time"), stack("pz")), stack("decomp")),
 };
 
-// ── state: the last input if there is one that still works, otherwise the first example ──
+// ── state: the last input, otherwise the first example ──
 const EMPTY = { mode: "function", ode: "y'' + 2y' + 10y = 10", ics: ["0", "0"], fn: "cos(t)", rational: "(s + 3)/((s + 1)(s^2 + 2s + 5))" };
-const text = (v, fallback) => (typeof v === "string" && v.length <= 400 ? v : fallback);
+const text = (v, fallback) => (typeof v === "string" ? v : fallback);
+const inputFrom = (i) => ({
+  mode: ["ode", "function", "rational"].includes(i?.mode) ? i.mode : EMPTY.mode,
+  ode: text(i?.ode, EMPTY.ode), fn: text(i?.fn, EMPTY.fn), rational: text(i?.rational, EMPTY.rational),
+  ics: Array.isArray(i?.ics) ? i.ics.slice(0, 8).map((v) => text(v, "0")) : EMPTY.ics,
+});
 function restore() {
   const saved = storage.get(STATE_KEY), s = saved && saved.v === VERSION && typeof saved === "object" ? saved : {};
-  const i = s.input && typeof s.input === "object" ? s.input : {};
-  const input = {
-    mode: ["ode", "function", "rational"].includes(i.mode) ? i.mode : EMPTY.mode,
-    ode: text(i.ode, EMPTY.ode), fn: text(i.fn, EMPTY.fn), rational: text(i.rational, EMPTY.rational),
-    ics: Array.isArray(i.ics) ? i.ics.slice(0, 8).map((v) => text(v, "0")) : EMPTY.ics,
-  };
   const num = (v, d) => (Number.isFinite(v) ? v : d), o = s.opts && typeof s.opts === "object" ? s.opts : {};
   return {
-    input,
+    input: inputFrom(s.input), worked: s.worked ? inputFrom(s.worked) : null,
     probe: { re: num(s.probe?.re, DEFAULT_PRESET.probe[0]), im: num(s.probe?.im, DEFAULT_PRESET.probe[1]) },
     opts: { log: o.log === true, clamp: Math.min(1, Math.max(0, num(o.clamp, 0.5))), samples: o.samples !== false },
   };
 }
-const first = restore();
-let model = analyse(first.input);
-if (!model.ok) { first.input = { ...EMPTY }; model = analyse(first.input); }
+// An input that was left unfinished comes back as it was, with what's wrong with it, over
+// the last one that worked: nobody's typing is replaced by an example.
+const first = restore(), now = analyse(first.input);
+let worked = now.ok ? first.input : first.worked, model = now.ok ? now : worked ? analyse(worked) : null;
+if (!model?.ok) { worked = EMPTY; model = analyse(EMPTY); }
 const store = createStore({
-  input: first.input, model, error: null, preset: null, probe: first.probe, opts: first.opts,
+  input: first.input, model, error: now.ok ? null : now.message, preset: null, probe: first.probe, opts: first.opts,
   time: { t: model.tWindow, tMax: model.tWindow, playing: false, speed: 1 },
   win: { ...model.sWindow },
 });
@@ -64,6 +65,7 @@ const actions = {
     store.set("preset", null); // typed over: no longer the example as it was loaded
     store.set("error", m.ok ? null : m.message);
     if (!m.ok) return;
+    worked = next;
     store.set("model", m);
     store.set("time", { ...state.time, t: m.tWindow, tMax: m.tWindow, playing: false });
     store.set("win", { ...m.sWindow });
@@ -82,6 +84,7 @@ const actions = {
 
 // ── the workspace ──
 const host = document.getElementById("dock");
+host.toggleAttribute("data-stale", !!state.error);
 const made = {};
 const dock = createDock(host, {
   titles: Object.fromEntries(VIEWS.map((v) => [v.id, v.title])),
@@ -151,7 +154,7 @@ function drawTransport() {
   }
   range.max = String(tMax);
   range.value = String(t);
-  tex(out, `t = ${t.toFixed(tMax >= 100 ? 1 : 2)}\\ \\mathrm{s}`);
+  tex(out, `t = ${texTime(t, tMax)}\\ \\mathrm{s}`);
   range.setAttribute("aria-valuetext", `${fmt(t)} seconds of ${fmt(tMax)}`);
   for (const b of speedSeg.children) b.setAttribute("aria-checked", String(Number(b.dataset.speed) === speed));
 }
@@ -184,7 +187,7 @@ store.on((s, dirty) => {
   for (const id in made) if (dock.isShown(id)) made[id].view.update?.(s, dirty);
   if (dirty.has("input") || dirty.has("probe") || dirty.has("opts")) {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => storage.set(STATE_KEY, { v: VERSION, input: s.input, probe: s.probe, opts: s.opts }), 300);
+    saveTimer = setTimeout(() => storage.set(STATE_KEY, { v: VERSION, input: s.input, ...(s.error ? { worked } : {}), probe: s.probe, opts: s.opts }), 300);
   }
 });
 for (const el of document.querySelectorAll("[data-m]")) tex(el, el.dataset.m); // maths written into the page itself

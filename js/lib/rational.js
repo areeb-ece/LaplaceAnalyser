@@ -11,12 +11,15 @@ export function rmul(a, b) {
 }
 function radd(a, b) {
   const out = [];
-  for (let i = 0; i < Math.max(a.length, b.length); i++) out.push((a[i] ?? 0) + (b[i] ?? 0));
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? 0, y = b[i] ?? 0;
+    out.push(Math.abs(x + y) <= 1e-14 * (Math.abs(x) + Math.abs(y)) ? 0 : x + y); // what is left when two cancel is roundoff
+  }
   return strip(out);
 }
 const rscale = (a, k) => strip(a.map((x) => x * k));
 function rpow(a, k) { let r = [1]; for (let i = 0; i < k; i++) r = rmul(r, a); return r; }
-const same = (a, b) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) <= 1e-12 * Math.max(1, Math.abs(x)));
+const same = (a, b) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]) <= 1e-12 * Math.abs(x));
 
 // { k, num, den }: a number times a ratio of products of factors, each factor
 // { poly (monic, degree ≥ 1), pow }. Products and powers keep their factors; only a sum

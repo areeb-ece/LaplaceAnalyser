@@ -45,10 +45,10 @@ export function planeFrame(w, hgt, win) {
   };
 }
 /** The square window that holds every point given (as [re, im] pairs), with a margin. */
-export function fitWindow(points, margin = 1.18, least = 1e-9) {
+export function fitWindow(points, margin = 1.18) {
   let x0 = 0, x1 = 0, y0 = 0, y1 = 0;
   for (const [x, y] of points) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, half: Math.max(least, (margin * Math.max(x1 - x0, y1 - y0)) / 2) };
+  return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, half: (margin * Math.max(x1 - x0, y1 - y0)) / 2 || 1 };
 }
 
 // Tick labels are set in KaTeX's own faces (upright digits, an italic i), so the numbers

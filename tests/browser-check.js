@@ -525,6 +525,80 @@ try {
     await page.context().close();
   }
 
+  // ── what was typed is never lost: retyping, reloading half-way, trying an example ──
+  {
+    const { page, clean } = await open({ width: 1280, height: 720 });
+    await page.click('[data-layout="ode"]');
+    await typeExpr(page, "y'' + 4y = 0");
+    await typeInto(page, "#inIc0", "1");
+    await typeInto(page, "#inIc1", "2");
+    await page.keyboard.press("Enter");
+    // the equation is retyped with pauses, so its order drops to 1 and comes back
+    await typeInto(page, "#inExpr", "y'");
+    await page.keyboard.press("Enter");
+    await frame(page);
+    assert.equal(await page.locator(".ics .mf").count(), 1);
+    await typeExpr(page, "y'' + 9y = 0");
+    assert.equal(await page.textContent("#inIc1Text"), "2", "y'(0) came back with its box");
+    assert.match(await page.locator(".steps .math").first().getAttribute("data-tex"), /y'\(0\) = 2/);
+
+    // reloaded in the middle of a change: the text, its message and the last good result
+    await typeInto(page, "#inExpr", "y'' + 9y = ");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400); // saving waits for a pause
+    for (let n = 0; n < 2; n++) {
+      await page.reload();
+      await page.waitForSelector(".dk-stack");
+      await frame(page);
+      assert.equal((await exprText(page)).trim(), "y'' + 9y =", "the unfinished equation is still there");
+      assert.equal(await page.textContent("#inIc1Text"), "2");
+      assert.ok(await page.isVisible("#inError"));
+      assert.ok(await page.locator("#dock").getAttribute("data-stale") !== null, "the views say they're behind");
+      assert.match(await page.locator(".steps .math").first().getAttribute("data-tex"), /y'' \+ 9y = 0/, "over the last equation that worked");
+      await page.focus("#probeRe");
+      await page.keyboard.press("ArrowUp"); // anything that saves
+      await page.waitForTimeout(400);
+    }
+    await typeExpr(page, "y'' + 9y = 0");
+    assert.ok(await page.isHidden("#inError"));
+
+    // a long input is an input like any other
+    const long = Array.from({ length: 60 }, () => "1").join(" + ") + " + " + "0".repeat(300) + "1";
+    await page.click('[data-mode="function"]');
+    await typeExpr(page, long);
+    await page.waitForTimeout(400);
+    await page.reload();
+    await page.waitForSelector(".dk-stack");
+    await frame(page);
+    assert.ok((await exprText(page)).length > 500, "more than 400 characters come back");
+
+    // an example takes its place, and gives it back
+    await typeExpr(page, "t e^(-4t)");
+    assert.ok(await page.isHidden("text=Back to what you typed"));
+    await page.selectOption("#inExamples", "resonance");
+    await page.selectOption("#inExamples", "rc");
+    await frame(page);
+    await page.click("text=Back to what you typed");
+    await frame(page);
+    assert.equal((await exprText(page)).replaceAll(" ", ""), "te^(-4t)");
+    assert.equal(await page.getAttribute('[data-mode="function"]', "aria-checked"), "true");
+    assert.ok(await page.isHidden("text=Back to what you typed"));
+    await clean("with unfinished input");
+
+    // a real circuit: it rings and settles within a millisecond, and the plot shows it
+    await page.click('[data-mode="ode"]');
+    await typeInto(page, "#inIc0", "0");
+    await typeInto(page, "#inIc1", "0");
+    await typeExpr(page, "0.0000000001y'' + 0.000002y' + y = 1");
+    assert.match(await texOf(page, "#timeOut"), /t = 0\.00100\\/);
+    await setTime(page, 0.00003);
+    await frame(page);
+    assert.match(await texOf(page, '.view[data-view="time"] .ml[data-tex*="y(3"]'), /y\(3\\times10\^\{-5\}\) = 1\.7/, "the overshoot");
+    await shot(page, "laptop-fast-circuit");
+    await clean("with a fast circuit");
+    await page.context().close();
+  }
+
   // ── a saved layout that makes no sense is ignored ──
   {
     const { page, clean } = await open({ width: 1280, height: 720 }, () => {
