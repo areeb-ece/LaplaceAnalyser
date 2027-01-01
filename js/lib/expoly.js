@@ -42,16 +42,17 @@ const order = (a, b) =>
 
 /** Merges like terms, drops the ones that cancelled, and sorts (by start time, then as before). */
 export function simplify(terms) {
-  const out = [];
+  const out = [], sizes = new Map(); // how much was added up to make each term
   for (const x of terms) {
     const hit = out.find((o) => same(o, x));
-    if (hit) hit.c = add(hit.c, x.c);
-    else out.push(copy(x));
+    if (hit) { sizes.set(hit, sizes.get(hit) + abs(x.c)); hit.c = add(hit.c, x.c); }
+    else { const y = copy(x); out.push(y); sizes.set(y, abs(x.c)); }
   }
-  // impulses and ordinary terms are compared for size among their own kind
+  // What is left when like terms cancel is roundoff, and so is a term far below the rest
+  // (impulses and ordinary terms are compared among their own kind).
   const big = (imp) => out.reduce((m, x) => (isImpulse(x) === imp ? Math.max(m, abs(x.c)) : m), 0);
   const bigT = big(false), bigD = big(true);
-  return out.filter((x) => abs(x.c) > 1e-13 * (isImpulse(x) ? bigD : bigT) && abs(x.c) > 0).sort(order);
+  return out.filter((x) => abs(x.c) > 1e-14 * sizes.get(x) && abs(x.c) > 1e-16 * (isImpulse(x) ? bigD : bigT)).sort(order);
 }
 export const addEP = (a, b) => simplify(a.concat(b));
 export const scaleEP = (a, k) => a.map((x) => copy(x, mul(x.c, k)));

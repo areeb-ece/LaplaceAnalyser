@@ -27,10 +27,13 @@ function samples(state, w, cache) {
   const dirs = new Set(model.kicks.map(upward));
   if (dirs.has(true)) hi = Math.max(hi, -lo);
   if (dirs.has(false)) lo = Math.min(lo, -hi);
-  if (hi - lo < 1e-12) { hi += 1; lo -= 1; }
+  if (hi === lo) { hi += 1; lo -= 1; }
   const pad = (hi - lo) * 0.08;
   return Object.assign(cache, { model, tMax: time.tMax, n, ts, ys, lo: lo - pad, hi: hi + pad });
 }
+
+// What counts as zero on a plot this tall.
+const zeroOf = (s) => 1e-12 * Math.min(1, s.hi - s.lo);
 
 // Which way an impulse's arrow points: by the sign of δ's size, or of the first
 // derivative's when there's no plain impulse there.
@@ -88,8 +91,8 @@ export function paintTime(g, state, o, cache) {
   dot(ctx, cx, Y(v), pal.signal, pal);
   const right = cx < w - 130;
   // where an impulse is, it has no value: what is shown is the value just after it
-  const at = texNum(time.t) + (model.kicks.some((k) => k.T === time.t) ? "^+" : "");
-  math(`${model.sig}(${at}) = ${texNum(v)}`, cx + (right ? 10 : -10), Math.max(PAD.t + 10, Math.min(hgt - PAD.b - 10, Y(v) - 14)), { color: pal.ink, align: right ? "left" : "right" });
+  const at = texNum(time.t, 3, 0) + (model.kicks.some((k) => k.T === time.t) ? "^+" : "");
+  math(`${model.sig}(${at}) = ${texNum(v, 3, zeroOf(s))}`, cx + (right ? 10 : -10), Math.max(PAD.t + 10, Math.min(hgt - PAD.b - 10, Y(v) - 14)), { color: pal.ink, align: right ? "left" : "right" });
 }
 
 export default {
@@ -97,7 +100,7 @@ export default {
   mount(el, store) {
     const box = h("div", { class: "plot" });
     const zoom = (k) => () => {
-      const { tMax, t } = store.state.time, next = Math.min(2000, Math.max(0.1, tMax * k));
+      const { tMax, t } = store.state.time, next = Math.min(2000, Math.max(Math.min(0.1, store.state.model.tWindow / 1000), tMax * k));
       store.patch("time", { tMax: next, t: Math.min(t, next) });
     };
     el.append(box);
@@ -118,8 +121,8 @@ export default {
       paintTime({ ctx, w, h: hgt, pal: palette(), math: layer.put }, store.state, { cursor: true }, cache);
       layer.end();
       canvas.setAttribute("aria-valuemax", String(time.tMax));
-      canvas.setAttribute("aria-valuenow", String(Number(time.t.toFixed(3))));
-      canvas.setAttribute("aria-valuetext", `t = ${texNum(time.t)} seconds, ${model.sig} = ${texNum(evalSignal(model, time.t))}`);
+      canvas.setAttribute("aria-valuenow", String(Number(time.t.toPrecision(4))));
+      canvas.setAttribute("aria-valuetext", `t = ${texNum(time.t, 3, 0)} seconds, ${model.sig} = ${texNum(evalSignal(model, time.t), 3, zeroOf(cache))}`);
     }
 
     // Anywhere on the plot scrubs: the cursor goes to the pointer.

@@ -52,7 +52,7 @@ function build(state, cache) {
   const { model, time } = state;
   if (cache.model === model && cache.tMax === time.tMax) return cache;
   const chain = chainOf(model);
-  let reach = 1e-9; // how far from the origin any point of the chain gets
+  let reach = 1e-300; // how far from the origin any point of the chain gets
   for (let i = 0; i <= 240; i++) {
     let x = 0, y = 0;
     for (const p of chain) { const v = phasor(p, (time.tMax * i) / 240); x += v[0]; y += v[1]; reach = Math.max(reach, Math.hypot(x, y)); }
@@ -128,7 +128,7 @@ export function decompLegend(state, o, cache = {}) {
   const b = build(state, cache), roles = new Set(b.chain.map((p) => p.role)), out = [];
   if (roles.has("phUp")) out.push({ mark: "arrow", role: "phUp", text: "Poles above the axis" }, { mark: "arrow", role: "phDown", text: "Their conjugates" });
   if (roles.has("phReal")) out.push({ mark: "arrow", role: "phReal", text: "Real poles" });
-  if (b.chain.length) out.push({ mark: "line", role: "signal", text: "Their sum,", tint: true, tex: `${state.model.sig}(${texNum(state.time.t)}) = ${texNum(sumAt(b.chain, state.time.t), 4)}` });
+  if (b.chain.length) out.push({ mark: "line", role: "signal", text: "Their sum,", tint: true, tex: `${state.model.sig}(${texNum(state.time.t, 3, 0)}) = ${texNum(sumAt(b.chain, state.time.t), 4)}` });
   if (hasImpulses(state.model)) out.push({ text: "Plus, the impulses,", tex: signalTex(state.model.signal.filter((x) => x.d !== undefined)) });
   return out;
 }

@@ -135,8 +135,9 @@ export function distinctRoots(p, real = true) {
 
 function snapReal(roots, scaleOf) {
   for (const r of roots) {
-    if (Math.abs(r.s.im) <= 1e-9 * scaleOf) r.s = C(r.s.re, 0);
-    if (Math.abs(r.s.re) <= 1e-12 * scaleOf) r.s = C(0, r.s.im);
+    // against the root's own size: −1 is not 0 just because another root is at −10^14
+    if (Math.abs(r.s.im) <= Math.max(1e-9 * abs(r.s), 1e-15 * scaleOf)) r.s = C(r.s.re, 0);
+    else if (Math.abs(r.s.re) <= 1e-12 * abs(r.s)) r.s = C(0, r.s.im);
   }
   for (const r of roots) {
     if (r.s.im <= 0) continue;

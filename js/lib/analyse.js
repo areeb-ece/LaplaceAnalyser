@@ -268,7 +268,7 @@ function finish(m) {
   };
   // A step that only repeats the one before it (a single term is its own partial fraction) is left out.
   const rhs = (x) => x.tex.slice(x.tex.indexOf("=") + 1);
-  model.steps = m.steps(model).filter((x, i, all) => i === 0 || rhs(x) !== rhs(all[i - 1]));
+  model.steps = T.tellingApart(all, () => m.steps(model)).filter((x, i, all) => i === 0 || rhs(x) !== rhs(all[i - 1]));
   return model;
 }
 
@@ -350,16 +350,16 @@ function check(F, imp, poles, terms) {
 // of the slowest decay, a few turns of the slowest oscillation, and room after the last
 // delay for what it switches on to be seen.
 function timeWindow(poles, lastStart = 0) {
-  let T = 0;
+  let T = 0; // as short as the signal needs: a real circuit can be done in microseconds
   for (const p of poles) {
     if (Math.abs(p.s.re) > 1e-9) T = Math.max(T, (p.s.re < 0 ? 6 : 3) / Math.abs(p.s.re));
     if (Math.abs(p.s.im) > 1e-9) T = Math.max(T, (3 * 2 * Math.PI) / Math.abs(p.s.im));
   }
   if (!T) T = 5;
   T = Math.max(T, lastStart * 2);
-  T = Math.min(Math.max(T, 1), 500);
-  const e = 10 ** Math.floor(Math.log10(T)), f = T / e;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
+  T = Math.min(T, 500);
+  const e = Math.floor(Math.log10(T)), f = T / 10 ** e;
+  return Number(`${f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10}e${e}`);
 }
 
 // The square of the s-plane both plane views show: every pole and zero inside, with room.

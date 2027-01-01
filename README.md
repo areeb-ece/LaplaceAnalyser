@@ -43,7 +43,7 @@ Laplace Analyser is a static browser tool that visualizes differential equations
 
 ### Privacy
 
-The page's Content Security Policy includes `connect-src 'none'`: it can't make network requests. There are no analytics. The layout, the last input and the Save image choices are kept in `localStorage` under `laplaceanalyser.*`, and nowhere else. Saved pictures are made in the page and handed straight to the browser's download.
+The page's Content Security Policy includes `connect-src 'none'`: it can't make network requests. There are no analytics. The layout, the last input (and the last one that worked, if the last is unfinished) and the Save image choices are kept in `localStorage` under `laplaceanalyser.*`, and nowhere else. Saved pictures are made in the page and handed straight to the browser's download.
 
 ## Technologies
 

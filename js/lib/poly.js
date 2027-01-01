@@ -4,11 +4,16 @@ import { C, add, mul, scale, abs } from "./complex.js";
 export const fromReal = (a) => a.map((x) => C(x, 0));
 const size = (p) => p.reduce((m, z) => Math.max(m, abs(z)), 0);
 
-/** Drops leading coefficients that are zero, or roundoff left by a sum that cancelled. */
-export function trim(p, rel = 1e-13) {
-  const m = size(p);
+/**
+ * Drops leading coefficients that are zero or, given the poles the polynomial goes with,
+ * roundoff left by a sum that cancelled. The poles say how big s gets: with poles near
+ * 10^8, an s² term of 10^(−15) counts for as much as a constant of 10.
+ */
+export function trim(p, poles = null) {
+  const r = poles ? Math.max(0, ...poles.map((q) => abs(q.s))) || 1 : 0;
+  const sizes = p.map((z, k) => (poles ? abs(z) * r ** k : abs(z))), least = poles ? 1e-13 * Math.max(...sizes) : 0;
   let n = p.length;
-  while (n > 1 && abs(p[n - 1]) <= rel * m) n--;
+  while (n > 1 && sizes[n - 1] <= least) n--;
   return n === p.length ? p : p.slice(0, n);
 }
 /** The real parts, once the imaginary parts are known to be roundoff. */

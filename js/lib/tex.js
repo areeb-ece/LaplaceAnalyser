@@ -1,16 +1,17 @@
 // Engine results as TeX (for KaTeX) and as plain text (for canvas labels and readouts).
 // Numbers print the way a textbook would write them when they are simple fractions or
-// surds, and to four significant figures otherwise.
+// surds, and to four significant figures otherwise. A number that isn't simple never
+// prints as one that is: 1.0001 is not 1, and 10^(-12) is not 0.
 import { abs, conj, mul } from "./complex.js";
 
-// The fraction p/q with q ≤ maxDen that x is (to 1e-10), by continued fractions.
+// The fraction p/q with q ≤ maxDen that x is (to 1e-10 of its size), by continued fractions.
 function asFraction(x, maxDen) {
   let h1 = 1, h0 = 0, k1 = 0, k0 = 1, b = x;
   for (let i = 0; i < 24; i++) {
     const a = Math.floor(b), h = a * h1 + h0, k = a * k1 + k0;
     if (k > maxDen || h > 1e7) return null;
     [h0, h1, k0, k1] = [h1, h, k1, k];
-    if (Math.abs(x - h / k) <= 1e-10 * Math.max(1, x)) return [h, k];
+    if (h > 0 && Math.abs(x - h / k) <= 1e-10 * x) return [h, k];
     const f = b - a;
     if (f < 1e-13) return null;
     b = 1 / f;
@@ -18,6 +19,34 @@ function asFraction(x, maxDen) {
   return null;
 }
 const frac = (top, q) => (q === 1 ? top : `\\tfrac{${top}}{${q}}`);
+
+// How many significant figures a number that isn't simple gets. Poles that lie close
+// together need more than four before they stop looking like the same pole.
+let figures = 4;
+const MOST = 8;
+/** Run fn with enough figures that the poles given print as the different numbers they are. */
+export function tellingApart(poles, fn) {
+  const before = figures;
+  try {
+    for (; figures < MOST; figures++) if (new Set(poles.map((p) => cplx(p.s))).size === poles.length) break;
+    return fn();
+  } finally { figures = before; }
+}
+// x to `figures` significant figures, or to as many more as it takes to show that it
+// isn't the round number those would make it (1.0001 to four figures is 1).
+function rounded(x) {
+  const digits = (v) => v.toExponential().replace(/e.*|\./g, "").length;
+  if (digits(Number(x.toPrecision(6))) <= 6 && Math.abs(x - Number(x.toPrecision(6))) <= 1e-13 * x) return Number(x.toPrecision(6)); // a short decimal, as typed
+  const short = Number(x.toPrecision(figures));
+  if (digits(short) > 2 || Math.abs(x - short) <= 1e-8 * x) return short;
+  for (let n = figures + 1; n <= MOST; n++) { const r = Number(x.toPrecision(n)); if (digits(r) === n) return r; }
+  return short;
+}
+// r, already rounded, as m × 10^e. The digits come from toExponential, so m is never 10.
+function power(r, one) {
+  const [m, e] = r.toExponential().split("e");
+  return `${one && m === "1" ? "" : m + "\\times"}10^{${Number(e)}}`;
+}
 
 /** |x| as TeX. */
 export function mag(x) {
@@ -31,28 +60,25 @@ export function mag(x) {
   }
   const g = asFraction(x / Math.PI, 12);
   if (g && g[0] <= 24) return frac(`${g[0] === 1 ? "" : g[0]}\\pi`, g[1]);
-  if (x >= 1e5 || x < 1e-3) {
-    const e = Math.floor(Math.log10(x)), m = Number((x / 10 ** e).toPrecision(3));
-    return `${m === 1 ? "" : m + "\\times"}10^{${e}}`;
-  }
-  return String(Number(x.toPrecision(4)));
+  const r = rounded(x);
+  return r >= 1e5 || r < 1e-3 ? power(r, true) : String(r);
 }
 /** A signed real number as TeX. */
 export const num = (x) => (x < 0 ? "-" : "") + mag(x);
 
 /** A complex number as TeX. */
 export function cplx(z) {
-  const tol = 1e-10 * Math.max(1, abs(z));
+  const tol = 1e-10 * abs(z);
   if (Math.abs(z.im) <= tol) return num(z.re);
   const im = (mag(z.im) === "1" ? "" : mag(z.im)) + "i";
   if (Math.abs(z.re) <= tol) return (z.im < 0 ? "-" : "") + im;
   return `${num(z.re)} ${z.im < 0 ? "-" : "+"} ${im}`;
 }
 
-// Σ k · body, with the signs and the invisible 1s handled. parts: [{ k, body }]
+// Σ k · body, with the signs and the invisible 1s handled. parts: [{ k, body }]. Every
+// part that isn't zero is written: what is only roundoff is made zero where it arises.
 function sum(parts) {
-  const big = parts.reduce((m, p) => Math.max(m, Math.abs(p.k)), 0);
-  const kept = parts.filter((p) => Math.abs(p.k) > 1e-10 * big && p.k !== 0);
+  const kept = parts.filter((p) => p.k !== 0);
   if (!kept.length) return "0";
   return kept.map((p, i) => {
     const m = mag(p.k);
@@ -61,9 +87,22 @@ function sum(parts) {
   }).join("");
 }
 
+// A coefficient that is only roundoff left by a sum that cancelled is zero. Its size is
+// judged against its neighbours on both sides, because the coefficients of a polynomial
+// whose roots are near 10^5 rightly run from 1 to 10^10 and beyond.
+export function tidyPoly(coefs) {
+  const size = coefs.map(Math.abs), big = Math.max(...size);
+  return coefs.map((c, k) => {
+    if (size[k] <= 1e-14 * big && k < coefs.length - 1 && !size.slice(0, k).some((x) => x > 1e-14 * big)) return 0;
+    for (let i = 0; i < k; i++) for (let j = k + 1; j < coefs.length; j++) {
+      if (size[i] && size[j] && size[k] <= 1e-11 * size[i] ** ((j - k) / (j - i)) * size[j] ** ((k - i) / (j - i))) return 0;
+    }
+    return c;
+  });
+}
 /** A real polynomial (ascending) in v, highest power first. */
-export function polyTex(coefs, v = "s") {
-  const parts = [];
+export function polyTex(all, v = "s") {
+  const parts = [], coefs = tidyPoly(all);
   for (let k = coefs.length - 1; k >= 0; k--) parts.push({ k: coefs[k], body: k === 0 ? "" : k === 1 ? v : `${v}^{${k}}` });
   return sum(parts);
 }
@@ -72,6 +111,9 @@ export function polyTex(coefs, v = "s") {
 const tPower = (n, v = "t") => (n === 0 ? "" : n === 1 ? v : `${v}^{${n}}`);
 const kt = (k, v = "t") => (mag(k) === "1" ? "" : mag(k)) + v;
 const expo = (sigma, v = "t") => (sigma === 0 ? "" : `e^{${sigma < 0 ? "-" : ""}${kt(sigma, v)}}`);
+
+// A complex number without the part that is only roundoff beside the other.
+const tidy = (z) => { const tol = 1e-10 * abs(z); return { re: Math.abs(z.re) <= tol ? 0 : z.re, im: Math.abs(z.im) <= tol ? 0 : z.im }; };
 
 // δ(t), δ'(t), δ''(t), δ⁽³⁾(t), δ(t − 2): the unit impulse and its derivatives.
 const deltaTex = (k, arg = "t") => `\\delta${k === 0 ? "" : k <= 2 ? "'".repeat(k) : `^{(${k})}`}(${arg})`;
@@ -91,8 +133,9 @@ export function timeTex(terms, imp = [], v = "t") {
     if (x.lam.im === 0) { parts.push({ k: x.c.re, body: head }); continue; }
     // inside the brackets of cos and sin, t − 2 needs no brackets of its own
     const w0 = kt(x.lam.im, v), w = w0 === v && v.startsWith("(") ? v.slice(1, -1) : w0, join = head ? head + "\\," : "";
-    parts.push({ k: 2 * x.c.re, body: `${join}\\cos(${w})` });
-    parts.push({ k: -2 * x.c.im, body: `${join}\\sin(${w})` });
+    const c = tidy(x.c);
+    parts.push({ k: 2 * c.re, body: `${join}\\cos(${w})` });
+    parts.push({ k: -2 * c.im, body: `${join}\\sin(${w})` });
   }
   return sum(parts);
 }
@@ -215,19 +258,18 @@ export function equateTex(rest, lead, poles) {
         unknowns.push({ name, value: p.res[j - 1].re, basis: other.poly, frac: `\\frac{${name}}{${product([{ ...f, pow: j }])}}`, times: name + other.tex });
       }
     } else {
-      const B = names[unknowns.length], Cn = names[unknowns.length + 1], other = rest_(f, 0), A = p.res[0];
+      const B = names[unknowns.length], Cn = names[unknowns.length + 1], other = rest_(f, 0), A = tidy(p.res[0]);
       const pair = `${B}s + ${Cn}`, frac = `\\frac{${pair}}{${f.inner}}`, times = `(${pair})${other.tex}`;
       unknowns.push({ name: B, value: 2 * A.re, basis: rmul(other.poly, [0, 1]), frac, times, pair: true });
-      unknowns.push({ name: Cn, value: -2 * mul(A, conj(p.s)).re, basis: other.poly, skip: true });
+      unknowns.push({ name: Cn, value: constantOf(A, p.s), basis: other.poly, skip: true });
     }
   }
   if (unknowns.length < 2 || unknowns.length > 5) return null;
-  const deg = unknowns[0].basis.length, N = Array.from({ length: deg }, (_, k) => (rest[k] ?? 0) / lead);
-  // the solution must satisfy the system it is shown with
-  const big = Math.max(1, ...N.map(Math.abs));
+  const deg = unknowns[0].basis.length, N = tidyPoly(Array.from({ length: deg }, (_, k) => (rest[k] ?? 0) / lead));
+  // the solution must satisfy the system it is shown with, each equation at its own size
   for (let k = 0; k < deg; k++) {
-    const lhs = unknowns.reduce((sum, u) => sum + u.value * (u.basis[k] ?? 0), 0);
-    if (Math.abs(lhs - N[k]) > 1e-8 * big) return null;
+    const terms = unknowns.map((u) => u.value * (u.basis[k] ?? 0)), size = terms.reduce((m, x) => Math.max(m, Math.abs(x)), Math.abs(N[k]));
+    if (Math.abs(terms.reduce((a, b) => a + b, 0) - N[k]) > 1e-8 * size) return null;
   }
   const shown = unknowns.filter((u) => !u.skip);
   const rows = [];
@@ -235,7 +277,7 @@ export function equateTex(rest, lead, poles) {
     const left = sum(unknowns.map((u) => ({ k: u.basis[k] ?? 0, body: u.name })));
     if (left !== "0") rows.push(`${left} &= ${num(N[k])}`);
   }
-  const solved = unknowns.map((u) => `${u.name} = ${num(Math.abs(u.value) < 1e-10 * big ? 0 : u.value)}`).join(",\\quad ");
+  const solved = unknowns.map((u) => `${u.name} = ${num(u.value)}`).join(",\\quad ");
   return [
     `\\begin{aligned}`,
     `\\frac{${polyTex(N)}}{${denTex(poles)}} &= ${shown.map((u) => u.frac).join(" + ")}\\\\`,
@@ -244,6 +286,13 @@ export function equateTex(rest, lead, poles) {
     `&${solved}`,
     `\\end{aligned}`,
   ].join("");
+}
+
+// The constant C of (Bs + C) for a conjugate pair with residue A at p: −2 Re(A p̄), zero
+// when its two halves cancel.
+function constantOf(A, p) {
+  const v = mul(A, conj(p)).re;
+  return Math.abs(v) <= 1e-10 * abs(A) * abs(p) ? 0 : -2 * v;
 }
 
 /** A polynomial part (the impulses' transform) and then the partial fractions. */
@@ -256,18 +305,18 @@ export function partsTex(imp, poles) {
 
 /** Partial fractions, with each conjugate pair of simple terms combined into a real one. */
 export function fractionsTex(poles) {
-  const big = Math.max(...poles.flatMap((p) => p.res.map(abs)), 0);
   const pieces = [];
   for (const p of poles) {
     if (p.s.im < 0) continue;
-    p.res.forEach((A, j) => {
-      if (abs(A) <= 1e-10 * big) return;
+    p.res.forEach((res, j) => {
+      const A = tidy(res);
+      if (abs(A) === 0) return;
       const den = product(factors([{ s: p.s, mult: j + 1 }]));
       if (p.s.im === 0) { pieces.push({ neg: A.re < 0, tex: `\\frac{${mag(A.re)}}{${den}}` }); return; }
       if (j === 0) {
         // A/(s − p) + Ā/(s − p̄) = (2Re(A) s − 2Re(A p̄)) / (s² − 2σs + |p|²)
-        let top = [-2 * mul(A, conj(p.s)).re, 2 * A.re];
-        const lead = Math.abs(top[1]) > 1e-10 * big ? top[1] : top[0];
+        let top = [constantOf(A, p.s), 2 * A.re];
+        const lead = top[1] || top[0];
         if (lead < 0) top = top.map((v) => -v);
         pieces.push({ neg: lead < 0, tex: `\\frac{${polyTex(top)}}{${den}}` });
         return;
@@ -301,7 +350,7 @@ export function transformedTex(coefs, ics, rhsTex) {
   const pieces = [];
   for (let k = coefs.length - 1; k >= 0; k--) {
     const a = coefs[k];
-    if (Math.abs(a) < 1e-14) continue;
+    if (a === 0) continue;
     const init = [];
     for (let j = 0; j < k; j++) init[k - 1 - j] = ics[j] ?? 0;
     const sY = (k === 0 ? "" : k === 1 ? "s" : `s^{${k}}`) + "Y(s)";
@@ -356,25 +405,34 @@ export function astTex(n) {
 /** A number to a few significant figures, without an exponent where one isn't needed. */
 export function fmt(x, sig = 3) {
   if (!Number.isFinite(x)) return x > 0 ? "∞" : x < 0 ? "−∞" : "?";
-  if (Math.abs(x) < 1e-12) return "0";
+  if (x === 0) return "0";
   const a = Math.abs(x);
   const s = a >= 1e5 || a < 1e-3 ? x.toExponential(sig - 1).replace("e", "×10^").replace("+", "") : String(Number(x.toPrecision(sig)));
   return s.replace("-", "−");
 }
 // ── numbers as TeX, for labels that change as something is dragged ──
-/** A number to a few significant figures. */
-export function texNum(x, sig = 3) {
+/** A number to a few significant figures. Anything below `zero` in size is zero: what is
+ *  roundoff depends on the size of what it is read from. */
+export function texNum(x, sig = 3, zero = 1e-12) {
   if (!Number.isFinite(x)) return x > 0 ? "\\infty" : x < 0 ? "-\\infty" : "?";
-  if (Math.abs(x) < 1e-12) return "0";
-  const a = Math.abs(x);
-  if (a >= 1e5 || a < 1e-3) {
-    const e = Math.floor(Math.log10(a)), mant = Number((x / 10 ** e).toPrecision(sig));
-    return `${mant}\\times10^{${e}}`;
-  }
-  return String(Number(x.toPrecision(sig)));
+  const r = Number(x.toPrecision(sig)), a = Math.abs(r);
+  if (Math.abs(x) < zero || r === 0) return "0";
+  return a >= 1e5 || a < 1e-3 ? power(r, false) : String(r);
 }
-/** A complex number with fixed decimals: 0.06 + 0.78i. */
+/** A time within a window tMax long: two decimals, or as many as a short window needs. */
+export function texTime(t, tMax) {
+  if (tMax >= 1) return t.toFixed(tMax >= 100 ? 1 : 2);
+  const e = Math.floor(Math.log10(tMax) + 1e-9);
+  return e >= -3 ? t.toFixed(2 - e) : t === 0 ? "0" : `${(t / 10 ** e).toFixed(2)}\\times10^{${e}}`;
+}
+/** A complex number with fixed decimals: 0.06 + 0.78i. One too small for them to show
+ *  (but not zero) gets significant figures instead. */
 export function texComplex(z, places = 2) {
+  const size = abs(z);
+  if (size > 1e-15 && size < 0.5 * 10 ** -places) {
+    const zero = 1e-3 * size, im_ = texNum(Math.abs(z.im), 2, zero);
+    return `${texNum(z.re, 2, zero)} ${z.im < 0 && im_ !== "0" ? "-" : "+"} ${im_}i`;
+  }
   const re = z.re.toFixed(places), im = Math.abs(z.im).toFixed(places);
   return `${/^-0\.?0*$/.test(re) ? re.slice(1) : re} ${z.im < 0 ? "-" : "+"} ${im}i`;
 }

@@ -11,7 +11,7 @@ import { palette } from "../palette.js";
 import { mathCollector, mathElement } from "../math.js";
 import { legendPaint } from "../legend.js";
 import { fitRects } from "../lib/treemap.js";
-import { texComplex } from "../lib/tex.js";
+import { texComplex, texTime } from "../lib/tex.js";
 
 export const SITE = "areeb-ece.github.io/LaplaceAnalyser";
 export const SIZES = { s: 1, m: 2, l: 3.5 };
@@ -57,7 +57,7 @@ export async function renderFrame(canvas, spec, state, env) {
   ctx.fillText("made by areeb · ", W - PAD - siteW, footY);
   const facts = [];
   if (ids.some((id) => USES_S.includes(id)) && !(spec.probe && ids.some((id) => id === "pz" || id === "surface"))) facts.push("s = " + texComplex(state.probe));
-  if (spec.cursor && !ids.includes("time") && ids.some((id) => USES_T.includes(id))) facts.push(`t = ${state.time.t.toFixed(2)}`);
+  if (spec.cursor && !ids.includes("time") && ids.some((id) => USES_T.includes(id))) facts.push(`t = ${texTime(state.time.t, state.time.tMax)}`);
   if (facts.length) labels.put(facts.join(",\\quad "), PAD + 4, footY, { color: pal.ink2, halo: false });
 
   // ── the views ──

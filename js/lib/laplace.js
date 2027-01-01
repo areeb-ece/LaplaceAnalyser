@@ -31,7 +31,7 @@ export function transformTerms(all) {
     num = padd(num, pscale(fromRoots(rest), scale(x.c, fact(x.n))));
   }
   if (imp.length) num = padd(num, pmul(Array.from(imp, (c) => c ?? C()), fromRoots(poles)));
-  return { num: trim(num), lead: 1, poles };
+  return { num: trim(num, poles), lead: 1, poles };
 }
 
 /**
@@ -56,6 +56,15 @@ export function evalTransform(F, s) {
   return div(peval(F.num, s), d);
 }
 
+// Is num = (s − p) q, at the size of every pole in turn? With poles many decades apart a
+// quotient can be right near one of them and have lost everything that matters near another.
+function quotientHolds(num, q, p, poles) {
+  return poles.every((o) => {
+    const r = abs(o.s) || 1, s = C(0.8 * r, 0.9 * r), a = peval(num, s), b = mul(sub(s, p), peval(q, s));
+    return dist(a, b) <= 1e-8 * abs(a);
+  });
+}
+
 /**
  * Removes factors common to the numerator and the denominator. A pole p cancels when
  * the numerator is zero there, measured against the size of the terms that make it up.
@@ -70,13 +79,15 @@ export function cancelCommon(F) {
       let norm = 0;
       for (let i = 0; i < num.length; i++) norm += abs(num[i]) * Math.pow(abs(p.s), i);
       if (abs(peval(num, p.s)) > 1e-9 * norm) break;
-      num = deflate(num, p.s).q;
+      const q = deflate(num, p.s).q;
+      if (!quotientHolds(num, q, p.s, F.poles)) break; // small next to a distant pole's terms, but not zero
+      num = q;
       mult--; gone++;
     }
     if (mult > 0) poles.push({ s: p.s, mult });
     if (gone) cancelled.push({ s: p.s, mult: gone });
   }
-  return { F: { num: trim(num), lead: F.lead, poles }, cancelled };
+  return { F: { num: trim(num, F.poles), lead: F.lead, poles }, cancelled };
 }
 
 /**
@@ -86,14 +97,17 @@ export function cancelCommon(F) {
  * divided, so repeated poles need no numerical differentiation.
  */
 export function partialFractions(F) {
+  // the size of everything that is added up to make each Taylor coefficient: a result far
+  // below it is roundoff
+  const sizes = (p, a) => taylor(p.map((z) => C(abs(z), 0)), C(abs(a), 0)).map((z) => z.re);
   return F.poles.map((p) => {
-    const N = taylor(F.num, p.s);
-    const Q = taylor(pscale(fromRoots(F.poles.filter((o) => o !== p)), C(F.lead, 0)), p.s);
+    const rest = pscale(fromRoots(F.poles.filter((o) => o !== p)), C(F.lead, 0));
+    const N = taylor(F.num, p.s), Nsize = sizes(F.num, p.s), Q = taylor(rest, p.s);
     const r = [];
     for (let k = 0; k < p.mult; k++) {
-      let v = N[k] ?? C();
-      for (let i = 1; i <= k; i++) v = sub(v, mul(Q[i] ?? C(), r[k - i]));
-      r.push(div(v, Q[0]));
+      let v = N[k] ?? C(), size = Nsize[k] ?? 0;
+      for (let i = 1; i <= k; i++) { const x = mul(Q[i] ?? C(), r[k - i]); v = sub(v, x); size = Math.max(size, abs(x)); }
+      r.push(abs(v) <= 1e-14 * size ? C() : div(v, Q[0]));
     }
     return { s: p.s, mult: p.mult, res: Array.from({ length: p.mult }, (_, j) => r[p.mult - 1 - j]) };
   });
@@ -166,7 +180,7 @@ export function mulTransform(A, B) {
     const hit = poles.find((o) => samePole(o.s, p.s));
     if (hit) hit.mult += p.mult; else poles.push({ s: p.s, mult: p.mult });
   }
-  return { num: trim(pmul(A.num, B.num)), lead: A.lead * B.lead, poles: pairUp(poles) };
+  return { num: trim(pmul(A.num, B.num), poles), lead: A.lead * B.lead, poles: pairUp(poles) };
 }
 
 export { samePole };

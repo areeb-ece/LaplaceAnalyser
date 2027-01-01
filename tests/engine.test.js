@@ -8,6 +8,7 @@ import { distinctRoots } from "../js/lib/roots.js";
 import { fromReal } from "../js/lib/poly.js";
 import { integralPath, convergence, horizon } from "../js/lib/integrate.js";
 import { PRESETS } from "../js/lib/presets.js";
+import { texComplex, texNum, texTime } from "../js/lib/tex.js";
 
 const TOL = 1e-6;
 const S = [C(1.3, 0.7), C(2.1, -3.4), C(0.6, 5.2), C(4, 0)];
@@ -346,4 +347,57 @@ test("every example's note is clean TeX between $ signs", () => {
     assert.equal(p.note.split("$").length % 2, 1, `${p.id}: unbalanced $`);
     for (const m of maths) assert.doesNotMatch(m, /(?<!\\)\b(mathcal|frac|tfrac|delta|cdot|pm|sqrt|tau|sin|cos|operatorname)\b/, `${p.id}: ${m}`);
   }
+});
+
+// ── sizes far from 1: what real components give, and poles that lie close together ──
+const steps = (input) => good(input).steps.map((x) => x.tex).join("\n");
+const typedOde = (text, ...ics) => ({ mode: "ode", ode: text, ics });
+const typedF = (text) => ({ mode: "rational", rational: text });
+const typedf = (text) => ({ mode: "function", fn: text });
+
+test("small and large coefficients keep every term in the worked steps", () => {
+  const lc = steps(typedOde("0.0000000001y'' + 0.000002y' + y = 1"));
+  assert.match(lc, /10\^\{-10\}\\,y'' \+ 2\\times10\^\{-6\}\\,y' \+ y = 1/);
+  assert.match(lc, /10\^\{-10\}s\^\{2\}Y\(s\)/);
+  assert.match(lc, /\\frac\{10\^\{10\}\}\{s\(s\^\{2\} \+ 20000s \+ 10\^\{10\}\)\}/);
+  assert.match(steps(typedF("1/(0.00000000001s^2 + s + 1)")), /A = 1,\\quad B = -1/);
+  assert.match(steps(typedf("0.000000000001 cos(t)")), /^f\(t\) = 10\^\{-12\}\\,\\cos\(t\)/);
+  assert.doesNotMatch(steps(typedF("1/((s+0.001)^4 (s+1000)^4)")), /\\frac\{0\}/);
+});
+test("numbers a little apart don't print as the same number", () => {
+  assert.match(steps(typedf("cos(t) + cos(1.0001t)")), /\\cos\(t\) \+ \\cos\(1\.0001t\)/);
+  assert.match(steps(typedF("(s+1.00001)/((s+1)(s+2))")), /\\frac\{s \+ 1\.00001\}/);
+  const near = steps(typedF("1/((s+1)(s+1.0000001))"));
+  assert.match(near, /10\^\{7\}\\,e\^\{-t\} - 10\^\{7\}\\,e\^\{-1\.0000001t\}/);
+  assert.doesNotMatch(near, /10\\times10/);
+  assert.match(steps(typedF("1/(s^2+s+0.2499999)")), /0\.4997\).*0\.5003\)/);
+});
+test("terms that cancel still vanish, and simple fractions stay simple", () => {
+  assert.match(steps(typedOde("0.3y'' - 0.1y'' - 0.2y'' + y' + y = 1")), /&y' \+ y = 1/);
+  assert.match(steps(typedF("1/(0.3s^2 - 0.1s^2 - 0.2s^2 + s + 1)")), /\\frac\{1\}\{s \+ 1\}/);
+  assert.match(steps(typedf("sin(t)^2 + cos(t)^2")), /^f\(t\) = 1,/);
+  assert.match(steps(typedf("e^(-t/3) + t/7")), /\\tfrac\{1\}\{7\}t.*e\^\{-\\tfrac\{1\}\{3\}t\}|e\^\{-\\tfrac\{1\}\{3\}t\}.*\\tfrac\{1\}\{7\}t|\\tfrac\{1\}\{7\}\\,t/);
+});
+test("poles many decades apart: F(s) is right near each of them", () => {
+  const near = (input, exact, ...at) => { const m = good(input); for (const s of at) { const v = evalTransformAt(m, C(s, 0)).re, e = exact(s); assert.ok(Math.abs(v - e) <= 1e-6 * Math.abs(e), `${input.ode ?? input.rational} at ${s}: ${v}, expected ${e}`); } };
+  // the starting value almost, but not quite, cancels the distant pole
+  near(typedOde("0.00000002y'' + 7y' + 0.15y = 680", "150", "0"), (s) => (680 / s + 2e-8 * 150 * s + 7 * 150) / (2e-8 * s * s + 7 * s + 0.15), 0.01, 0.0857, 1, 3e8);
+  near(typedOde("0.0000000007y'' + 22y' + 0.7y = 3.3", "0.33", "5"), (s) => (3.3 / s + 7e-10 * (0.33 * s + 5) + 22 * 0.33) / (7e-10 * s * s + 22 * s + 0.7), 0.01, 0.127, 1e10);
+  near(typedOde("0.000000000000001y'' + y = 1", "1", "0"), (s) => 1 / s, 1, 3e7);
+  near(typedF("1/(0.00000000000001s^2 + s + 1)"), (s) => 1 / (1e-14 * s * s + s + 1), 0.5, 2, 1e14);
+});
+test("the time window is as short as the signal needs", () => {
+  const m = good(typedOde("0.0000000001y'' + 0.000002y' + y = 1"));
+  assert.ok(m.tWindow <= 2e-3 && m.tWindow >= 2e-4, `window ${m.tWindow}`);
+  assert.equal(good(typedf("cos(t)")).tWindow, 20);
+});
+test("readouts for short times and small values", () => {
+  assert.equal(texTime(20, 20), "20.00");
+  assert.equal(texTime(0.00025, 0.001), "0.00025");
+  assert.equal(texTime(3.2e-5, 5e-5), "3.20\\times10^{-5}");
+  assert.equal(texNum(999900, 3), "1\\times10^{6}");
+  assert.equal(texNum(4e-13, 3, 1e-20), "4\\times10^{-13}");
+  assert.equal(texComplex({ re: 0, im: 0 }), "0.00 + 0.00i");
+  assert.equal(texComplex({ re: 1.2e-7, im: -3e-8 }, 3), "1.2\\times10^{-7} - 3\\times10^{-8}i");
+  assert.equal(texComplex({ re: 1.059, im: -0.235 }, 3), "1.059 - 0.235i");
 });
