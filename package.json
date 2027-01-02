@@ -1,7 +1,7 @@
 {
   "name": "laplaceanalyser",
   "version": "1.0.0",
-  "description": "See what the Laplace transform does: the s-plane surface, poles and zeros, the integral as a vector sum, and worked solutions of linear ODEs. Runs entirely in the browser.",
+  "description": "See what the Laplace transform does: worked solutions of linear differential equations beside their poles, the integral as a sum of arrows, and F(s) as a surface over the s-plane. Runs entirely in the browser.",
   "private": true,
   "type": "module",
   "author": "areeb",

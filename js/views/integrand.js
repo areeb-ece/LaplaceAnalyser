@@ -1,60 +1,36 @@
 // The thing being integrated, f(t) e^(-st), as a curve in the complex plane: e^(-st)
-// spins and shrinks (or grows) the real value f(t) as t advances.
-import { h } from "../ui.js";
-import { palette } from "../palette.js";
-import { mathLayer } from "../math.js";
-import { legendDom } from "../legend.js";
-import { fitCanvas, planeFrame, fitWindow, drawPlane, arrow, dot, trace } from "../plot2d.js";
-import { texComplex, signalTex, single } from "../lib/tex.js";
+// spins and shrinks (or grows) the real value f(t) as t advances. One arrow from 0 is its
+// value now, with the way it came behind it and the way still to go dotted.
+import { frameOf, axes, inside, polyline, ahead, arrow, edgeMark, hold } from "../draw.js";
+import { convergence } from "../lib/integrate.js";
+import { signalTex, single } from "../lib/tex.js";
 import { hasImpulses } from "../lib/analyse.js";
 import { probePath, indexAt } from "../probe.js";
 
-/** Draw the curve. With o.cursor it is bright up to the time cursor, where its value is marked. */
 export function paintIntegrand(g, state, o, cache) {
-  const { ctx, w, h: hgt, pal } = g, path = probePath(state), i = o.cursor ? indexAt(path, state.time.t) : path.n;
-  if (cache.path !== path) {
-    const pts = [];
-    for (let k = 0; k <= path.n; k++) pts.push([path.zr[k], path.zi[k]]);
-    Object.assign(cache, { path, win: fitWindow(pts, 1.25) });
+  const { ctx, pal } = g, { model, time, probe } = state, path = probePath(state), i = indexAt(path, time.t), end = indexAt(path, time.tMax);
+  if (cache.path !== path || cache.fit !== o.fit) {
+    if (cache.model !== model) { cache.model = model; cache.half = 0; }
+    // where it grows, the frame fits the first fifth of the window
+    const upTo = o.fit || convergence(model, probe) !== "diverges" ? end : Math.round(end / 5);
+    let far = 0;
+    for (let k = 0; k <= upTo; k++) { const r = Math.hypot(path.zr[k], path.zi[k]); if (r > far) far = r; }
+    Object.assign(cache, { path, fit: o.fit, need: far * 1.08 });
+    if (!o.fit) hold(cache, cache.need);
   }
-  const f = planeFrame(w, hgt, cache.win), X = (k) => f.x(path.zr[k]), Y = (k) => f.y(path.zi[k]);
-  drawPlane(ctx, f, pal);
-  trace(ctx, i, path.n, X, Y, pal.alpha("integrand", 0.3), 1.25); // still to come
-  trace(ctx, 0, i, X, Y, pal.integrand, 2);
-  if (!o.cursor) return;
-  arrow(ctx, f.x(0), f.y(0), X(i), Y(i), pal.alpha("integrand", 0.75), 1.5, 8);
-  dot(ctx, X(i), Y(i), pal.integrand, pal);
-}
-/** What the curve is and, with the cursor, its value there. */
-export function integrandLegend(state, o) {
-  const path = probePath(state), i = indexAt(path, state.time.t), name = `${state.model.sig}(t)\\,e^{-st}`;
-  const out = [{ mark: "line", role: "integrand", tint: true, tex: o.cursor ? `${name} = ${texComplex({ re: path.zr[i], im: path.zi[i] }, 3)}` : name }];
+  const b = frameOf(g.w, g.h, { half: (o.fit ? cache.need : cache.half) || 1 }), top = axes(g, b, { im: true, same: true, gx: Math.max(40, Math.min(84, g.h / 4.8)) });
+  const px = (k) => [b.X(path.zr[k]), b.Y(path.zi[k])], run = (from, to) => { const out = [], skip = Math.max(1, Math.floor((to - from) / 4000)); for (let k = from; k < to; k += skip) out.push(px(k)); out.push(px(to)); return out; };
+  const past = run(0, i), tip = px(i), out = !b.has(...tip);
+  inside(ctx, b, () => {
+    ahead(g, b, run(i, end));
+    polyline(ctx, b, past, pal.integrand, 1.9);
+    if (out) polyline(ctx, b, [[b.X(0), b.Y(0)], tip], pal.integrand, 2.6); else arrow(g, b.X(0), b.Y(0), ...tip, pal.integrand, 2.6, "solid", 11);
+  });
+  top();
+  if (out) edgeMark(g, b, ...tip, pal.integrand, "off the page", past.length > 600 ? past.filter((_, k) => k % 6 === 0) : past);
   // an impulse has no point to plot: say it is there, and what it is
-  if (hasImpulses(state.model)) {
-    const imp = signalTex(state.model.signal.filter((x) => x.d !== undefined));
-    out.push({ text: "Not drawn, the impulses:", tex: single(imp) ? `${imp}\\,e^{-st}` : `\\left(${imp}\\right) e^{-st}` });
+  if (hasImpulses(model)) {
+    const imp = signalTex(model.signal.filter((x) => x.d !== undefined));
+    g.text(`not drawn: $${single(imp) ? `${imp}\\,e^{-st}` : `\\left(${imp}\\right) e^{-st}`}$`, b.x + 10, b.y + b.h - 15, { size: 14, color: pal.ink2 });
   }
-  return out;
 }
-
-export default {
-  id: "integrand", title: "Integrand", paint: paintIntegrand, legend: integrandLegend,
-  mount(el, store) {
-    const box = h("div", { class: "plot" }), key = h("span", { class: "key" });
-    el.append(box, h("div", { class: "vbar" }, key));
-    const cache = {}, cv = fitCanvas(box, draw), { canvas, ctx } = cv, layer = mathLayer(box);
-    canvas.setAttribute("role", "img");
-    function draw() {
-      const { w, h: hgt } = cv.size;
-      if (!w || !store.state.model) return;
-      const pal = palette();
-      ctx.clearRect(0, 0, w, hgt);
-      layer.begin();
-      paintIntegrand({ ctx, w, h: hgt, pal, math: layer.put }, store.state, { cursor: true }, cache);
-      layer.end();
-      legendDom(key, integrandLegend(store.state, { cursor: true }), pal);
-      canvas.setAttribute("aria-label", `The integrand ${store.state.model.sig}(t) times e to the minus s t, traced in the complex plane up to the time cursor.`);
-    }
-    return { update(state, dirty) { if (dirty.has("model") || dirty.has("probe") || dirty.has("time") || dirty.has("theme")) draw(); } };
-  },
-};

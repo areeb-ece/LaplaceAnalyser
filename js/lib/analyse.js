@@ -1,8 +1,9 @@
 // The engine's one entry point: what was typed → everything the views draw.
 // analyse(input) returns either
 //   { ok: true, kind, sig, cap, num, lead, poles, zeros, cancelled, roc, terms, imp, kicks,
-//     groups, delayed, tWindow, sWindow, steps }
-// or { ok: false, message } with a message written for the person who typed the input.
+//     groups, delayed, picks, tWindow, sWindow, steps }
+// or { ok: false, message, readings } with a message written for the person who typed the
+// input, and what it could have meant if it has more than one meaning (InputError).
 //
 // The transform is a sum of pieces, F(s) = Σ e^(−sT) F_T(s), one per time T at which
 // something starts (a step switching on, or an impulse); without delays there is one
@@ -19,6 +20,9 @@
 //   terms              the whole signal's ordinary terms (pieces switched on carry `on`),
 //                      its value at every t, impulses left out
 //   kicks              the impulses: [{ T, imp }]
+//   picks              what can be picked: one entry per term (lib/terms.js)
+//   steps              [{ title, tex, mark, trivial }]: mark is tex with the parts that came
+//                      from each term marked, and trivial says the step has nothing to show
 //   roc                the abscissa of convergence: the integral converges for Re(s) > roc
 //                      (−Infinity when there are no poles: a signal that is all impulses,
 //                      or that ends, converges everywhere)
@@ -31,6 +35,7 @@ import { rationalFromAst, numerator, delayedFromAst } from "./rational.js";
 import { transformTerms, cancelCommon, partialFractions, polyPart, inverseTerms, residuesOf, evalTransform, evalFractions, pairUp, samePole, groupsOf } from "./laplace.js";
 import { odeFromAst, solveOde } from "./ode.js";
 import { notes } from "./operators.js";
+import { termsOf, markerFor } from "./terms.js";
 import * as T from "./tex.js";
 
 const MAX_DEGREE = 12;
@@ -42,7 +47,7 @@ export function analyse(input) {
     const m = input.mode === "ode" ? fromOde(input) : input.mode === "rational" ? fromRational(input) : fromFunction(input);
     return finish(m);
   } catch (e) {
-    if (e instanceof InputError) return { ok: false, message: e.message };
+    if (e instanceof InputError) return { ok: false, message: e.message, readings: e.readings };
     return { ok: false, message: "Something went wrong while working that out, so there's no result to show. (" + e.message + ")" };
   }
 }
@@ -184,13 +189,13 @@ function fromOde(input) {
   if (!groups.length) {
     throw new InputError("With nothing driving the equation and every starting value zero, the solution is y(t) = 0 for all time. Add a forcing term on the right, or a non-zero starting value.");
   }
-  const rhs = !real.length ? "0" : gs.length > 1 || gs[0]?.T ? T.delayedTex(gs.filter((g) => g.num.some((x) => x !== 0))) : T.fractionTex(toReal(sol.G.num), 1, sol.G.poles);
+  const rhs = () => (!real.length ? "0" : gs.length > 1 || gs[0]?.T ? T.delayedTex(gs.filter((g) => g.num.some((x) => x !== 0))) : T.fractionTex(toReal(sol.G.num), 1, sol.G.poles));
   // With an impulse at t = 0 on the right, y and its derivatives can jump there: the
   // starting values are the ones just before it, at t = 0⁻, which is what the transform uses.
   const kicked = real.some((x) => isImpulse(x) && !x.on);
   const steps = (m) => [
     { title: "The equation and its starting values", tex: `\\begin{aligned}&${T.odeTex(coefs, forcing)}\\\\&${T.icsTex(ics, kicked)}\\end{aligned}` },
-    { title: "Transform both sides", tex: T.transformedTex(coefs, ics, rhs) },
+    { title: "Transform both sides", tex: T.transformedTex(coefs, ics, rhs(), T.onlyTerm(distinctRoots(fromReal(coefs), true))) },
     ...(m.delayed ? [
       { title: "Solve for Y(s)", tex: `Y(s) = ${T.delayedTex(m.groups)}` },
       { title: "Partial fractions, piece by piece", tex: `Y(s) = ${T.delayedPartsTex(m.groups)}` },
@@ -216,8 +221,9 @@ function divided(m, cap) {
 }
 // The partial fractions by hand: unknowns, both sides times the denominator, coefficients equated.
 function equated(m) {
-  const tex = m.poles.length ? T.equateTex(m.rest, m.lead, m.poles) : null;
-  return tex ? [{ title: "Equate coefficients", tex }] : [];
+  const eq = m.poles.length ? T.equate(m.rest, m.lead, m.poles) : null;
+  // one unknown is 1 and the rest are 0: it was one simple fraction already
+  return eq ? [{ title: "Equate coefficients", tex: eq.tex, trivial: eq.values.filter((v) => v !== 0).join() === "1" }] : [];
 }
 
 // ── the part every kind shares ──
@@ -268,7 +274,10 @@ function finish(m) {
   };
   // A step that only repeats the one before it (a single term is its own partial fraction) is left out.
   const rhs = (x) => x.tex.slice(x.tex.indexOf("=") + 1);
-  model.steps = T.tellingApart(all, () => m.steps(model)).filter((x, i, all) => i === 0 || rhs(x) !== rhs(all[i - 1]));
+  const write = () => T.tellingApart(all, () => m.steps(model));
+  model.picks = termsOf(model);
+  const marked = T.marking(markerFor(model.picks), write);
+  model.steps = write().map((x, i) => ({ ...x, mark: marked[i].tex })).filter((x, i, all) => i === 0 || rhs(x) !== rhs(all[i - 1]));
   return model;
 }
 

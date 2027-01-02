@@ -1,90 +1,94 @@
-// The Laplace integral as a sum of vectors: each slice of time adds a small arrow,
-// f(t) e^(-st) Δt, tip to tail. Where the integral converges the arrows spiral in on
-// F(s); where it doesn't, they wander off, even though the closed form for F(s) still
-// has a value there (its analytic continuation). Impulses at t = 0 come first, as one
-// arrow from the origin: all of their part of the integral arrives at once. A later
-// impulse is one long arrow in the chain, at its time.
-import { h } from "../ui.js";
-import { palette } from "../palette.js";
-import { mathLayer } from "../math.js";
-import { legendDom } from "../legend.js";
-import { fitCanvas, planeFrame, fitWindow, drawPlane, arrow, trace } from "../plot2d.js";
+// The Laplace integral as a sum of arrows: each slice of time adds a small one,
+// f(t) e^(-st) Δt, tip to tail. Where the integral converges they spiral in on F(s);
+// where it doesn't, they wander off the page, though the closed form for F(s) still has a
+// value there. Impulses come all at once, as one arrow: the first, or a long one in the
+// chain at its time.
+import { frameOf, axes, inside, polyline, segment, ahead, arrow, diamond, edgeMark, hold } from "../draw.js";
 import { evalTransformAt, impulseAt } from "../lib/analyse.js";
-import { texComplex, texTime, impTex } from "../lib/tex.js";
+import { convergence } from "../lib/integrate.js";
+import { onPole } from "../lib/reading.js";
+import { impTex, texNum } from "../lib/tex.js";
 import { probePath, indexAt } from "../probe.js";
 
-const ARROWS = 40; // slices the time window is cut into, one arrow each
-const closedForm = (state) => { const F = evalTransformAt(state.model, state.probe); return { F, finite: Number.isFinite(F.re) && Number.isFinite(F.im) }; };
+const PIECES = 40; // never fewer than this over the window
+const TURN = 0.34; // and never so few that one piece turns by more than this (20°)
 
-/** Draw the chain of arrows up to the time cursor, the total so far, and F(s). */
+/** The path of the integral at the time t (between samples, on the line joining them). */
+function at(path, t) {
+  const q = Math.min(path.n, Math.max(0, t / path.dt)), i = Math.min(path.n - 1, Math.floor(q)), k = q - i;
+  return [path.ir[i] + (path.ir[i + 1] - path.ir[i]) * k, path.ii[i] + (path.ii[i + 1] - path.ii[i]) * k];
+}
+/** How long one piece of the chain lasts. */
+export function pieceOf(model, s, tMax) {
+  const turn = Math.max(0.3, ...model.terms.map((x) => Math.abs(x.lam.im - s.im)), ...model.terms.map((x) => Math.abs(x.lam.im + s.im)));
+  return Math.min(tMax / PIECES, TURN / turn);
+}
+
+// How much the frame has to hold: F(s) with a little room where the integral gets there,
+// and enough to see it leave where it doesn't.
+function needOf(state, path, fit) {
+  const { model, probe, time } = state, end = indexAt(path, time.tMax);
+  let far = 0;
+  for (let i = 0; i <= end; i++) { const r = Math.hypot(path.ir[i], path.ii[i]); if (r > far) far = r; }
+  if (fit) return far * 1.06;
+  const F = evalTransformAt(model, probe), size = Math.hypot(F.re, F.im), lands = convergence(model, probe) === "converges";
+  if (!Number.isFinite(size) || onPole(model, probe)) return Math.hypot(...at(path, time.tMax * 0.35)) * 1.2;
+  const target = Math.max(size, 0.2 * (lands ? far : 0)); // a zero of F(s) still needs a frame
+  if (!lands) return target * 1.9 || far;
+  return Math.max(target * 1.13, Math.min(target * 1.9, far * 1.06));
+}
+
+/** o.fit: show the whole path instead of holding the scale. */
 export function paintIntegral(g, state, o, cache) {
-  const { ctx, w, h: hgt, pal, math } = g, { model, time } = state;
-  const path = probePath(state), i = indexAt(path, time.t), { F, finite } = closedForm(state);
-  if (cache.path !== path) {
-    const pts = [[0, 0]];
-    for (let k = 0; k <= path.n; k++) pts.push([path.ir[k], path.ii[k]]);
-    const tight = fitWindow(pts, 1.3);
-    // F(s) belongs in the picture unless it is far outside what the path covers
-    const showF = finite && Math.hypot(F.re - tight.cx, F.im - tight.cy) < 6 * tight.half;
-    if (showF) pts.push([F.re, F.im]);
-    Object.assign(cache, { path, showF, win: fitWindow(pts, 1.3) });
+  const { ctx, pal } = g, { model, time, probe } = state, path = probePath(state), { t, tMax } = time;
+  if (cache.path !== path || cache.fit !== o.fit) {
+    if (cache.model !== model) { cache.model = model; cache.half = 0; }
+    Object.assign(cache, { path, fit: o.fit, need: needOf(state, path, o.fit) });
+    if (!o.fit) hold(cache, cache.need);
   }
-  const f = planeFrame(w, hgt, cache.win), X = (k) => f.x(path.ir[k]), Y = (k) => f.y(path.ii[k]);
-  drawPlane(ctx, f, pal);
-  trace(ctx, i, path.n, X, Y, pal.alpha("integral", 0.32), 1.25); // where it goes from here
-  if (model.kicks.some((k) => k.T === 0)) arrow(ctx, f.x(0), f.y(0), X(0), Y(0), pal.alpha("integral", 0.9), 2.5, 10);
-  const per = Math.max(1, Math.round(time.tMax / ARROWS / path.dt));
-  for (let a = 0; a < i; a += per) {
-    const b = Math.min(i, a + per);
-    arrow(ctx, X(a), Y(a), X(b), Y(b), pal.alpha("integral", 0.9), 1.5, 7);
-  }
-  arrow(ctx, f.x(0), f.y(0), X(i), Y(i), pal.integral, 3, 12); // the total so far
-  if (!cache.showF) return;
-  const x = f.x(F.re), y = f.y(F.im), r = 6;
-  ctx.beginPath(); ctx.moveTo(x, y - r - 2); ctx.lineTo(x + r + 2, y); ctx.lineTo(x, y + r + 2); ctx.lineTo(x - r - 2, y); ctx.closePath();
-  ctx.fillStyle = pal.sheet; ctx.fill();
-  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-  ctx.strokeStyle = pal.value; ctx.lineWidth = 2; ctx.stroke();
-  math(`${model.cap}(s)`, x + 11, y - 12, { color: pal.value });
-}
-
-/** The two values and, in words, how the whole integral behaves at this s (colour alone doesn't say it). */
-export function integralLegend(state) {
-  const { model, time } = state, path = probePath(state), i = indexAt(path, time.t), { F, finite } = closedForm(state);
-  const last = { re: path.ir[path.n], im: path.ii[path.n] };
-  const off = finite ? Math.hypot(last.re - F.re, last.im - F.im) / Math.max(Math.hypot(F.re, F.im), 1e-300) : Infinity;
-  const [status, word, note] = path.status === "converges" ? (off <= 0.01 ? ["ok", "Converges", `to ${model.cap}(s)`] : ["warn", "Converging slowly", "this close to the edge of the region"])
-    : path.status === "boundary" ? ["warn", "Never settles", "s is on the edge of the region of convergence"]
-    : ["danger", "Diverges", `the value of ${model.cap}(s) here is its analytic continuation`];
-  const kicked = model.kicks.some((k) => k.T === 0);
-  return [
-    { mark: "arrow", role: "integral", tint: true, tex: `\\int_{${kicked ? "0^-" : "0"}}^{${texTime(time.t, time.tMax)}} ${model.sig}(\\tau)\\,e^{-s\\tau}\\,d\\tau = ${texComplex({ re: path.ir[i], im: path.ii[i] }, 3)}` },
-    // what each impulse adds, all at once at its time: the first arrow, or a jump in the chain
-    ...model.kicks.map((k) => ({ mark: "arrow", role: "integral", text: k.T ? `At t = ${+k.T.toPrecision(4)},` : "First, at t = 0,", tex: `${impTex(k.imp, k.T)} \\to ${texComplex(k.T ? impulseAt(k, state.probe) : path.kick, 3)}` })),
-    { mark: "diamond", role: "value", tint: true, tex: `${model.cap}(s) = ${finite ? texComplex(F, 3) : "\\infty"}` },
-    { text: word, status },
-    { text: note },
-  ];
-}
-
-export default {
-  id: "integral", title: "Integral", paint: paintIntegral, legend: integralLegend,
-  mount(el, store) {
-    const box = h("div", { class: "plot" }), key = h("span", { class: "key", role: "status", "aria-live": "polite" });
-    el.append(box, h("div", { class: "vbar" }, key));
-    const cache = {}, cv = fitCanvas(box, draw), { canvas, ctx } = cv, layer = mathLayer(box);
-    canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", "The running integral as a chain of vectors, with the closed-form value marked.");
-    function draw() {
-      const { w, h: hgt } = cv.size;
-      if (!w || !store.state.model) return;
-      const pal = palette();
-      ctx.clearRect(0, 0, w, hgt);
-      layer.begin();
-      paintIntegral({ ctx, w, h: hgt, pal, math: layer.put }, store.state, { cursor: true }, cache);
-      layer.end();
-      legendDom(key, integralLegend(store.state), pal);
+  const half = (o.fit ? cache.need : cache.half) || 1, b = frameOf(g.w, g.h, { half }), gap = Math.max(40, Math.min(84, g.h / 4.8));
+  const top = axes(g, b, { im: true, same: true, gx: gap }), P = (q) => { const z = at(path, q); return [b.X(z[0]), b.Y(z[1])]; };
+  const F = evalTransformAt(model, probe), pole = onPole(model, probe) || !Number.isFinite(F.re + F.im), lands = convergence(model, probe) === "converges";
+  const i = indexAt(path, t), tip = P(t), O = [b.X(0), b.Y(0)], out = !b.has(...tip), px = (k) => [b.X(path.ir[k]), b.Y(path.ii[k])];
+  const piece = pieceOf(model, probe, tMax), K = Math.floor(t / piece + 1e-6), pts = [];
+  for (let k = 0; k <= K; k++) pts.push(P(k * piece));
+  if (t - K * piece > 1e-6 * tMax) pts.push(tip);
+  const end = indexAt(path, tMax), skip = Math.max(1, Math.floor((end - i) / 4000)), rest = [tip];
+  for (let k = i + 1; k < end; k += skip) rest.push(px(k));
+  if (end > i) rest.push(px(end));
+  const kicks = model.kicks.filter((k) => k.T <= t);
+  inside(ctx, b, () => {
+    ahead(g, b, rest);
+    if (model.kicks.some((k) => k.T === 0)) arrow(g, ...O, ...pts[0], pal.running, 2.5, "solid", 10);
+    let run = 0;
+    for (let k = 1; k < pts.length; k++) {
+      const p = pts[k - 1], q = pts[k], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      run += L;
+      if (run > 13 && L < 4 * b.w) { arrow(g, ...p, ...q, pal.running, 1.7, "solid", 8); run = 0; } else if (L >= 4 * b.w) polyline(ctx, b, [p, q], pal.running, 1.7); else segment(ctx, ...p, ...q, pal.running, 1.7);
     }
-    return { update(state, dirty) { if (dirty.has("model") || dirty.has("probe") || dirty.has("time") || dirty.has("theme")) draw(); } };
-  },
-};
+    if (out) polyline(ctx, b, [O, tip], pal.running, 3.4); else arrow(g, ...O, ...tip, pal.running, 3.4, "solid", 14);
+    // the integrand now: the direction the sum moves next
+    const z = [path.zr[i], path.zi[i]], L = Math.hypot(...z), long = Math.min(46, 60 * Math.sqrt((L * tMax) / 20 / half));
+    if (!out && long > 7) arrow(g, ...tip, tip[0] + (z[0] / L) * long, tip[1] - (z[1] / L) * long, pal.integrand, 2.2, "solid", 9);
+  });
+  top();
+  if (!pole) {
+    const x = b.X(F.re), y = b.Y(F.im);
+    if (b.has(x, y)) {
+      diamond(g, x, y, 8, !lands);
+      const right = x < b.x + b.w - 60, up = tip[1] > y - 4;
+      g.math(`${model.cap}(s)`, x + (right ? 13 : -13), y + (up ? -14 : 15), { align: right ? "left" : "right", size: 16, color: pal.exact });
+    }
+  }
+  // what each impulse added, named beside its own arrow
+  for (const k of kicks) {
+    const a = k.T ? P(k.T) : [b.X(path.kick.re), b.Y(path.kick.im)], v = k.T ? impulseAt(k, probe) : path.kick, x = a[0] - (v.re * b.k) / 2, y = a[1] + (v.im * b.k) / 2;
+    if (b.has(x, y) && Math.hypot(v.re, v.im) * b.k > 24) g.math(impTex(k.imp, k.T), x + 8, y + (tip[1] > y ? -12 : 12), { color: pal.running }); // on the side the sum isn't
+  }
+  if (out) {
+    let left = 0;
+    while (left < i && b.has(...px(left))) left++;
+    edgeMark(g, b, ...tip, pal.running, `left the page at $t = ${texNum(path.t[left], 2)}$`, pts.length > 600 ? pts.filter((_, k) => k % 4 === 0) : pts);
+  }
+  cache.spill = !!o.fit || [...pts, ...rest].some((p) => !b.has(...p));
+}

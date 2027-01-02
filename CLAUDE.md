@@ -1,40 +1,42 @@
 # CLAUDE.md
 
-Laplace Analyser: a static, no-build web tool in areeb's family of tools
-(`areeb-ece.github.io`, `prereqflow`, `otucalendar`, `satisfactorytools`). `README.md`
-has the architecture and the commands; `PLAN.md` has the reasoning behind the design.
+Laplace Analyser: a static, no-build web tool by areeb. `README.md` has the architecture
+and the commands, `PRODUCT.md` has who it's for and its design rules (read it before
+changing anything that shows), and `PLAN.md` has the reasoning behind the engine.
 
 ## Hard rules
 
 - **No build step, no framework, no dependencies in `package.json`.** Vanilla ES modules.
-  The two libraries in `vendor/` (Three.js, KaTeX) are pinned and copied by
+  What's in `vendor/` (Three.js, KaTeX, the CMU Concrete fonts) is pinned and copied by
   `npm run vendor`; don't add another without asking areeb.
-- **The look comes from the master design files** (`areeb-ece.github.io/public/design/`,
-  served at `/design/`). `css/style.css` uses their tokens only: no raw colours, sizes or
-  durations. `assets/design/` is an offline copy; refresh it when the master changes,
-  never edit it.
-- **One colour per quantity, everywhere** (`js/palette.js`). `tests/themes.test.js`
-  checks each against the panel colour in all 15 themes; every quantity also has a cue
-  that isn't colour, because some themes are nearly monochrome.
+- **The look is this site's own.** Its tokens are in `css/tokens.css`, light and dark.
+  `css/style.css` and the drawing code use those tokens only: no raw colours. Nothing is
+  loaded from the portfolio's `/design/`.
+- **One colour and one shape for each quantity, everywhere** (`js/palette.js`,
+  `js/draw.js`). `tests/themes.test.js` checks the contrast of each in both schemes.
 - **The engine (`js/lib/`) is pure**: no DOM, runs in Node, never imports from outside
   its folder. Views draw what it returns and do no maths of their own.
-- **A view draws through its `paint` function only**, which must not touch the DOM or
-  the store: the same function draws the page and every saved picture, in any theme and
-  at any size. Labels go to `g.math`; keys are described by `legend`.
-- **Maths that isn't being typed is typeset** (`js/math.js`), never written out as
-  text. What the user should type stays in the code face.
+- **A figure draws through its `paint` function only**, which must not touch the DOM or
+  the store: the same function draws the page and every saved picture, in either scheme
+  and at any size. Maths labels go to `g.math`, words to `g.text`.
+- **Maths that isn't being typed is typeset** (`js/math.js`), never written out as text.
 - **Maths that is being typed goes through the maths box** (`js/mathfield.js`, model in
   `js/lib/field.js`). It stores the text syntax `parse.js` reads, and what it shows must
   be what that text means: a change to the parser's names or precedence is a change to
   `field.js` too (`tests/field.test.js` runs every example through both).
+- **Marking a term changes no step.** `step.mark` is `step.tex` with the parts that came
+  from one pole wrapped in `\htmlClass`; take the wrappers out and the two are the same
+  string (`tests/terms.test.js`). KaTeX's `trust` allows that one command and no other.
 - **Never show a silently wrong result.** Input the engine can't handle is refused with
   an `InputError` whose message says what's wrong and what to type instead. Anything
   ambiguous (`e^-2t`, `1/2t`) is asked about, not guessed.
 - **CSP stays strict** (`index.html`). The only loosening is
   `style-src-attr 'unsafe-inline'`, which KaTeX needs. No inline scripts or styles, no
   external requests. The browser check fails on any violation.
-- **Tests before commits:** `npm test`, then `npm run test:browser` offline and with
-  `DESIGN_DIR` pointing at the portfolio.
+- **Saved data keeps its keys**: `laplaceanalyser.state`, `laplaceanalyser.image`, and
+  `design.settings`, which areeb's other sites share. Write only its `theme` field, as
+  `"light"` or `"dark"`, and leave the rest as it was.
+- **Tests before commits:** `npm test`, then `npm run test:browser`.
 
 ## Display rules
 

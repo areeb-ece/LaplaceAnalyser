@@ -28,74 +28,81 @@ export function h(tag, props, ...children) {
 }
 export const clear = (el) => { el.replaceChildren(); return el; };
 
-// One stroked icon set, drawn here rather than borrowed from text glyphs.
-const ICONS = {
-  play: { d: "M8 5.5v13l11-6.5z", fill: true },
-  pause: { d: "M8.5 5.5v13M15.5 5.5v13" },
-  close: { d: "M6.5 6.5l11 11M17.5 6.5l-11 11" },
-  max: { d: "M5 5h14v14H5z" },
-  restore: { d: "M8.5 8.5H19V19H8.5zM5 15.5V5h10.5" },
-  more: { d: "M6 12h.01M12 12h.01M18 12h.01", w: 3 },
-  check: { d: "M5 12.5l4.5 4.5L19 7" },
-  minus: { d: "M6 12h12" },
-  plus: { d: "M6 12h12M12 6v12" },
-  home: { d: "M4 12l8-7 8 7M6.5 10.5V19h11v-8.5" },
-};
-export function icon(name) {
-  const i = ICONS[name], svg = document.createElementNS(SVGNS, "svg"), path = document.createElementNS(SVGNS, "path");
-  for (const [k, v] of Object.entries({ class: "ico", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": i.w ?? 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" })) svg.setAttribute(k, v);
-  path.setAttribute("d", i.d);
-  if (i.fill) path.setAttribute("fill", "currentColor");
-  svg.append(path);
-  return svg;
+/**
+ * One Tab stop for a row of buttons: the arrow keys, Home and End move inside it, and
+ * moving to a choice (a radio or a tab) chooses it. Returns a function that puts the stop
+ * back on the chosen button, or the first one on show, after the row has changed.
+ */
+export function rove(row) {
+  const all = () => [...row.querySelectorAll("button")].filter((b) => !b.hidden && !b.disabled);
+  const chosen = (b) => b.getAttribute("aria-checked") === "true" || b.getAttribute("aria-selected") === "true";
+  const refresh = () => { const list = all(), stop = list.find((b) => b === document.activeElement) ?? list.find(chosen) ?? list[0]; for (const b of row.querySelectorAll("button")) b.tabIndex = b === stop ? 0 : -1; };
+  row.addEventListener("keydown", (e) => {
+    const list = all(), i = list.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (i < 0 || e.ctrlKey || e.metaKey || e.altKey || !(d || e.key === "Home" || e.key === "End")) return;
+    const next = list[e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : (i + d + list.length) % list.length];
+    e.preventDefault();
+    e.stopPropagation();
+    next.focus();
+    if (/radio|tab/.test(next.getAttribute("role") ?? "")) next.click();
+    refresh();
+  });
+  refresh();
+  return refresh;
+}
+/** A row of choices: choice(name, [[value, face]], pick) → { el, set(value) }. face is a node or words. */
+export function choice(name, options, pick, { role = "radiogroup", item = "radio", state = "aria-checked", cls = "choice" } = {}) {
+  const buttons = options.map(([value, face]) => h("button", { type: "button", role: item, "data-v": value, on: { click: () => pick(value) } }, face));
+  const el = h("div", { class: cls, role, "aria-label": name }, buttons), refresh = rove(el);
+  let now;
+  return { el, set(value) { if (value === now) return; now = value; for (const b of buttons) b.setAttribute(state, String(b.dataset.v === value)); refresh(); } };
 }
 
-// One menu for the whole page: a popover, so Escape and a click elsewhere close it and
-// it sits above everything without a z-index. Whichever button opened it owns it.
-let pop = null, list = null, owner = null;
-function menuEl() {
-  if (pop) return pop;
-  list = h("ul", { class: "sd-nav" });
-  pop = h("div", { class: "menu", role: "menu", popover: "auto" }, list);
-  document.body.append(pop);
-  pop.addEventListener("toggle", (e) => {
-    const isOpen = e.newState === "open";
-    owner?.setAttribute("aria-expanded", String(isOpen));
-    if (!isOpen && pop.contains(document.activeElement)) owner?.focus();
-  });
-  pop.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
-    const all = [...list.querySelectorAll("button:not(:disabled)")], i = all.indexOf(document.activeElement);
-    const next = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length;
-    all[next]?.focus();
-    e.preventDefault();
-  });
-  return pop;
-}
 /**
- * Makes button open a menu. items() is called each time and returns
- * [{ label, run, checked?, disabled? }]; a checked value (true or false) makes the
- * item a tick box.
+ * Put exactly these nodes, in this order, inside parent. Nodes already in place aren't
+ * touched, so a box that is being typed in keeps its cursor.
  */
+export function arrange(parent, nodes) {
+  const want = nodes.filter(Boolean);
+  for (const n of [...parent.children]) if (!want.includes(n) && !n.hasAttribute("data-keep")) n.remove();
+  let at = parent.firstElementChild;
+  for (const n of want) { if (n === at) at = at.nextElementSibling; else parent.insertBefore(n, at); }
+  return parent;
+}
+
+// ── sheets ── a dialog over the page: the browser keeps focus in, and gives it back.
+/** sheet(title, body) → { el, open(), close() }. Escape and a click outside close it. */
+export function sheet(title, body, onOpen = () => {}) {
+  const shut = h("button", { class: "quiet", type: "button", text: "Close", on: { click: () => el.close() } });
+  const id = "sheet" + title.replace(/\W/g, ""), el = h("dialog", { class: "sheet", "aria-labelledby": id }, h("header", { class: "sheethead" }, h("h2", { id, text: title }), shut), body);
+  let down = false; // a drag that starts inside and ends outside isn't a click outside
+  const outside = (e) => { const r = el.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  el.addEventListener("pointerdown", (e) => { down = e.target === el && outside(e); });
+  el.addEventListener("click", (e) => { if (down && e.target === el && outside(e)) el.close(); });
+  return { el, open() { if (!el.isConnected) document.body.append(el); el.showModal(); onOpen(); }, close: () => el.close() };
+}
+
+// One menu for the whole page: a popover, so Escape and a click elsewhere close it and it
+// sits above everything without a z-index.
+/** Makes button open a menu of items: [{ label, run }]. */
 export function attachMenu(button, items) {
+  const pop = h("div", { class: "menu", role: "menu", popover: "auto" }, items.map((it) => h("button", { type: "button", role: "menuitem", tabindex: -1, on: { click: () => { pop.hidePopover(); it.run(); } } }, it.label)));
+  document.body.append(pop);
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
+  pop.addEventListener("toggle", (e) => { const open = e.newState === "open"; button.setAttribute("aria-expanded", String(open)); if (open) pop.firstElementChild.focus(); else if (pop.contains(document.activeElement) || document.activeElement === document.body) button.focus(); });
+  pop.addEventListener("keydown", (e) => {
+    const all = [...pop.children], i = all.indexOf(document.activeElement);
+    const next = { Home: 0, End: all.length - 1, ArrowDown: (i + 1) % all.length, ArrowUp: (i - 1 + all.length) % all.length }[e.key];
+    if (next == null) return;
+    all[next].focus();
+    e.preventDefault();
+  });
   button.addEventListener("click", () => {
-    const el = menuEl();
-    if (el.matches(":popover-open")) { const mine = owner === button; el.hidePopover(); if (mine) return; }
-    owner = button;
-    clear(list);
-    for (const it of items()) {
-      const b = h("button", { type: "button", role: it.checked == null ? "menuitem" : "menuitemcheckbox", "aria-checked": it.checked == null ? null : String(it.checked), disabled: !!it.disabled },
-        it.checked == null ? null : icon("check"), h("span", { text: it.label }));
-      b.addEventListener("click", () => { el.hidePopover(); it.run(); });
-      list.append(h("li", null, b));
-    }
-    el.showPopover();
-    const r = button.getBoundingClientRect(), w = el.offsetWidth, ph = el.offsetHeight;
-    el.style.setProperty("left", Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px");
-    el.style.setProperty("top", (r.bottom + ph + 12 > innerHeight && r.top - ph - 4 > 0 ? r.top - ph - 4 : r.bottom + 4) + "px");
-    list.querySelector("button:not(:disabled)")?.focus();
+    pop.togglePopover();
+    const r = button.getBoundingClientRect();
+    pop.style.setProperty("top", `${r.bottom + 4}px`);
+    pop.style.setProperty("left", `${Math.max(8, r.right - pop.offsetWidth)}px`);
   });
 }
 

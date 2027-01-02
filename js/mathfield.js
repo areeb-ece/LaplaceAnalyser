@@ -12,16 +12,18 @@ const GLYPH = { "*": "⋅", "-": "−", "'": "′" };
 const HISTORY = 200;
 
 /**
- * mathField({ id, compact, describedBy, onChange(text), onEnter() }) →
- *   { el, text(), set(text), insert(keys), focus(), invalid(on) }
- * id goes on the hidden text box, so a <label for> works. The text is in parse.js's syntax.
+ * mathField({ id, compact, label, describedBy, onChange(text), onEnter(), onMove() }) →
+ *   { el, text(), set(text), replace(text), insert(keys), focus(), focused(), invalid(on), undo(), canUndo(), slot() }
+ * id goes on the hidden text box, so a <label for> works. The text is in parse.js's
+ * syntax. onMove is called after every drawing: the cursor may be in another slot now, and
+ * slot() says which: "power", "top", "bottom", "root", or "" on the main line.
  */
-export function mathField({ id, compact = false, describedBy = "", onChange = () => {}, onEnter = () => {} }) {
+export function mathField({ id, compact = false, label = "", describedBy = "", onChange = () => {}, onEnter = () => {}, onMove = () => {} }) {
   const st = F.createField("");
   const spoken = h("span", { id: id + "Text", hidden: true });
   const input = h("textarea", {
     class: "mf-in", id, rows: "1", autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false",
-    enterkeyhint: "done", "aria-multiline": "false", "aria-describedby": [describedBy, spoken.id].filter(Boolean).join(" "),
+    enterkeyhint: "done", "aria-multiline": "false", "aria-label": label || null, "aria-describedby": [describedBy, spoken.id].filter(Boolean).join(" "),
   });
   const body = h("span", { class: "mf-body", "aria-hidden": "true" });
   const caret = h("span", { class: "mf-caret" });
@@ -51,6 +53,7 @@ export function mathField({ id, compact = false, describedBy = "", onChange = ()
       itemEls.set(it, node);
       box.append(node);
     });
+    if (focused && st.cur.row === r && r.owner) box.classList.add("mf-slot");   // where the cursor is, when it isn't on the main line
     if (focused && !sel && st.cur.row === r) box.insertBefore(caret, box.children[st.cur.i] || null);
     if (kind.includes("frac")) box.append(h("span", { class: "mf-base" }));   // marks the baseline, for level()
     return box;
@@ -95,6 +98,7 @@ export function mathField({ id, compact = false, describedBy = "", onChange = ()
     spoken.textContent = F.textOf(st);
     level();
     stretch();
+    onMove();
     if (!focused || !caret.isConnected) return;
     // the hidden text box rides on the cursor, and the cursor stays in sight
     const c = caret.getBoundingClientRect(), f = el.getBoundingClientRect();
@@ -220,9 +224,16 @@ export function mathField({ id, compact = false, describedBy = "", onChange = ()
     el,
     text: () => F.textOf(st),
     set(text) { F.reset(st, text); undo.length = redo.length = 0; draw(); },
+    /** The same, as an edit that can be undone. */
+    replace(text) { edit(() => F.reset(st, text)); },
     /** Type these keys at the cursor (the buttons under the box). */
     insert(keys) { edit(() => F.type(st, keys)); },
     focus() { input.focus({ preventScroll: true }); },
+    focused: () => focused,
+    undo() { travel(undo, redo); },
+    canUndo: () => undo.length > 0,
+    slot() { const it = st.cur.row.owner; return !it ? "" : it.k === "frac" ? (it.num === st.cur.row ? "top" : "bottom") : it.k === "sqrt" ? "root" : "power"; },
+    label(text) { input.setAttribute("aria-label", text); },
     invalid(on) { input.setAttribute("aria-invalid", String(!!on)); el.toggleAttribute("data-invalid", !!on); },
   };
 }

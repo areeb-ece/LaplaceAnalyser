@@ -1,0 +1,58 @@
+/* The look of this site, in one place: the two schemes, type, space, shape and motion.
+   PRODUCT.md says what each is for; tests/themes.test.js checks the contrast of every
+   colour here. [data-scheme] also works on any element, so a picture can be drawn in
+   the scheme the page isn't in (js/palette.js). */
+
+@font-face { font-family: "CMU Concrete"; font-style: normal; font-weight: 400; font-display: swap; src: url("../vendor/cmu-concrete/cmu-concrete-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "CMU Concrete"; font-style: italic; font-weight: 400; font-display: swap; src: url("../vendor/cmu-concrete/cmu-concrete-latin-500-italic.woff2") format("woff2"); }
+
+/* light: a printed page */
+:root, [data-scheme="light"] {
+  color-scheme: light;
+  --page: #ffffff; --plate: #ffffff; --wash: #f3f3f3;
+  --ink: #111111; --ink-2: #595959; --dim: #757575; --ink-3: #8a8a8a;
+  --hair: #d4d4d4; --hatch: #c9c9c9;
+  --signal: #111111; --probe: #c62f0c; --integrand: #005c50; --running: #a66400; --exact: #64148c;
+  --above: #12379c; --below: #1f74d1; --on-axis: #757062;
+  --w-signal: 2.25px;
+  --phase-l: .76; --phase-c: .12;
+}
+/* dark: a lantern slide */
+[data-scheme="dark"] {
+  color-scheme: dark;
+  --page: #151515; --plate: #000000; --wash: #232323;
+  --ink: #f2f2f2; --ink-2: #a8a8a8; --dim: #868686; --ink-3: #7c7c7c;
+  --hair: #333333; --hatch: #3a3a3a;
+  --signal: #f2f2f2; --probe: #ff7a55; --integrand: #12a08c; --running: #ffc247; --exact: #c98cf5;
+  --above: #4f83ff; --below: #8cc4ff; --on-axis: #a39c88;
+  --w-signal: 1.9px;
+  --phase-l: .66; --phase-c: .11;
+}
+:root {
+  --f-text: "CMU Concrete", "Rockwell", "Georgia", serif;
+  --f-maths: KaTeX_Main, "CMU Concrete", serif;
+  /* type */
+  --t-verdict: 30px; --t-lead: 20px; --t-step: 19px; --t-body: 17px; --t-sub: 16px; --t-ui: 15px; --t-plot: 15px; --t-tick: 13px;
+  --m-input: 24px; --m-display: 22px; --m-small: 19px; --m-inline: 1.06em;
+  /* space */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px; --s7: 64px;
+  /* shape */
+  --radius: 2px; --rule: 1px; --rule-heavy: 3px;
+  /* motion */
+  --quick: 160ms; --turn: 240ms; --ease: cubic-bezier(.3, 0, .1, 1);
+  --side: 40px;
+}
+@media (max-width: 1239.98px) { :root { --side: 24px; } }
+@media (max-width: 759.98px) {
+  :root { --t-verdict: 20px; --t-lead: 16px; --t-step: 18px; --t-body: 16px; --m-input: 21px; --m-display: 19px; --m-small: 18px; --side: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { :root { --quick: 0ms; --turn: 0ms; } }
+/* High contrast: the system's colours for everything, and the shapes do the telling apart. */
+@media (forced-colors: active) {
+  :root, [data-scheme] {
+    --page: Canvas; --plate: Canvas; --wash: Canvas; --ink: CanvasText; --ink-2: CanvasText; --dim: GrayText; --ink-3: CanvasText;
+    --hair: GrayText; --hatch: GrayText;
+    --signal: CanvasText; --probe: CanvasText; --integrand: CanvasText; --running: CanvasText; --exact: CanvasText;
+    --above: CanvasText; --below: CanvasText; --on-axis: CanvasText;
+  }
+}
