@@ -11,6 +11,7 @@ import { icon } from "./icons.js";
  *   { id, paint, title(state) → words, describe(state) → words for a screen reader,
  *     options(state, cache) → paint's o, needs: the store keys it is drawn from,
  *     tools: [{ icon, label(state), show(state, cache), pressed(state), run, later }],
+ *     extra and foot: more controls, beside the tools and under the canvas, { el, update(state) },
  *     role, wire(fig) }
  * Returns { el, plot, canvas, cache, size, draw(), update(state, dirty), strip(node) }.
  */
@@ -28,6 +29,8 @@ export function createFigure(view, store, actions) {
   });
   const extra = view.extra?.(store, actions); // a choice beside the tools (Flat or Raised)
   if (extra) tools.append(extra.el);
+  const foot = view.foot?.(store, actions);
+  if (foot) el.append(foot.el);
   const refresh = rove(tools);
 
   function draw() {
@@ -36,7 +39,7 @@ export function createFigure(view, store, actions) {
     const pal = palette("current", !!state.error), g = { ctx, w, h: hgt, pal, math: layer.math, text: layer.text };
     ctx.clearRect(0, 0, w, hgt);
     layer.begin();
-    if (!view.hidden?.(state)) view.paint(g, state, view.options(state, cache), cache);
+    view.paint(g, state, view.options(state, cache), cache);
     layer.end();
     after();
   }
@@ -58,10 +61,11 @@ export function createFigure(view, store, actions) {
     canvas.setAttribute("aria-label", view.describe(state));
     view.after?.(canvas, state);
     extra?.update(state);
+    foot?.update(state);
   }
   const fig = {
     id: view.id, el, plot, canvas, cache, size, draw,
-    update(s, dirty) { extra?.update(s); if (["model", "scheme", "error", "layout", ...view.needs].some((k) => dirty.has(k))) draw(); },
+    update(s, dirty) { extra?.update(s); foot?.update(s); if (["model", "scheme", "error", "layout", ...view.needs].some((k) => dirty.has(k))) draw(); },
     /** Put a choice of figures where the title was, or the title back. */
     strip(node) { caption.hidden = !!node; if (head.firstChild !== (node ?? caption)) { head.querySelector(".strip")?.remove(); if (node) head.prepend(node); } },
   };

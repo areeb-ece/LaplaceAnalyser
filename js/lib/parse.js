@@ -6,9 +6,13 @@
 // (order is set on a call to delta: how many primes, delta'(t) being the first derivative.)
 // A node read from inside brackets carries paren: true (used when printing it back).
 
-/** A problem with what was typed, worded for the person who typed it. */
+/**
+ * A problem with what was typed, worded for the person who typed it. When the text has more
+ * than one meaning, readings has each of them: { text, piece }, the whole text put so that
+ * only that meaning is left, and the part of it that was in doubt.
+ */
 export class InputError extends Error {
-  constructor(message) { super(message); this.name = "InputError"; }
+  constructor(message, readings = null) { super(message); this.name = "InputError"; this.readings = readings; }
 }
 
 export const WORDS = ["delta", "dirac", "diff", "conv", "sinh", "cosh", "sqrt", "step", "sin", "cos", "exp", "int", "pi", "t", "s", "y", "u", "e"];
@@ -36,26 +40,26 @@ function tokenize(src) {
     if (/\s/.test(ch)) { i++; continue; }
     const space = i > 0 && /\s/.test(text[i - 1]);
     const num = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/.exec(text.slice(i));
-    if (num) { out.push({ type: "num", v: Number(num[0]), text: num[0], space }); i += num[0].length; continue; }
+    if (num) { out.push({ type: "num", v: Number(num[0]), text: num[0], space, at: i, end: i + num[0].length }); i += num[0].length; continue; }
     if (/[a-z]/.test(ch)) {
       const word = WORDS.find((w) => text.startsWith(w, i));
       if (!word) {
         const run = /^[a-z]+/.exec(text.slice(i))[0];
         throw new InputError(`I don't know what "${run}" means here. The names I know are t, s, y, e, pi, sin, cos, exp, sinh, cosh, sqrt, u (the unit step), delta (the unit impulse), and the operators diff, int and conv.`);
       }
-      out.push({ type: "name", v: word, text: word, space });
+      out.push({ type: "name", v: word, text: word, space, at: i, end: i + word.length });
       i += word.length;
       continue;
     }
     if (ch === "□") throw new InputError("One of the boxes is still empty. Type something in it, or remove it with Backspace.");
-    if ("+-*/^()=',".includes(ch)) { out.push({ type: ch, text: ch, space }); i++; continue; }
+    if ("+-*/^()=',".includes(ch)) { out.push({ type: ch, text: ch, space, at: i, end: i + 1 }); i++; continue; }
     throw new InputError(`I can't read the character "${ch}".`);
   }
-  return out;
+  return { text, toks: out };
 }
 
 class Parser {
-  constructor(tokens) { this.toks = tokens; this.i = 0; }
+  constructor({ text, toks }) { this.text = text; this.toks = toks; this.i = 0; }
   peek(k = 0) { return this.toks[this.i + k]; }
   next() { return this.toks[this.i++]; }
   is(type) { return this.peek()?.type === type; }
@@ -63,21 +67,38 @@ class Parser {
   startsFactor() { const t = this.peek(); return !!t && (t.type === "num" || t.type === "name" || t.type === "("); }
   rest() { return this.toks.slice(this.i).map((t) => t.text).join(""); }
 
+  // The text from one token up to another.
+  source(from, to) { return to > from ? this.text.slice(this.toks[from].at, this.toks[to - 1].end) : ""; }
+  // "^-2t" and "/2t" could take in only the first factor after the sign, or any run of those
+  // that follow. One reading for each, the longest first. from: where the part in doubt
+  // starts, open: the first token after the sign, ends: where each reading could stop.
+  readings(from, open, ends, always) {
+    const last = ends.at(-1), head = this.text.slice(0, this.toks[from].at), tail = this.text.slice(this.toks[last - 1].end);
+    return ends.map((end, k) => {
+      const inside = this.source(open, end), rest = this.source(end, last);
+      const piece = this.source(from, open) + (k || always ? `(${inside})` : inside) + (rest && "*") + rest;
+      return { text: head + piece + tail, piece };
+    }).reverse();
+  }
+
   expr() {
     let a = this.term();
     while (this.is("+") || this.is("-")) { const op = this.next().type; a = { t: "bin", op, a, b: this.term() }; }
     return a;
   }
   term() {
+    const from = this.i;
     let a = this.unary();
     for (;;) {
       if (this.is("*")) { this.next(); a = { t: "bin", op: "*", a, b: this.unary() }; }
       else if (this.is("/")) {
         this.next();
-        const b = this.unary();
+        const open = this.i, b = this.unary();
         // 1/2t and 1/s(s+1) each have two readings; neither is safe to guess.
         if (this.startsFactor()) {
-          throw new InputError(`"/" followed by two things side by side is ambiguous near "${this.rest().slice(0, 12)}". Put the whole divisor in brackets, like 1/(2t), or use * to multiply afterwards, like (1/2)*t.`);
+          const near = this.rest().slice(0, 12), ends = [this.i];
+          while (this.startsFactor()) { this.power(); ends.push(this.i); }
+          throw new InputError(`"/" followed by two things side by side is ambiguous near "${near}". Put the whole divisor in brackets, like 1/(2t), or use * to multiply afterwards, like (1/2)*t.`, this.readings(from, open, ends));
         }
         a = { t: "bin", op: "/", a, b };
       }
@@ -91,9 +112,10 @@ class Parser {
     return this.power();
   }
   power() {
-    const base = this.primary();
+    const from = this.i, base = this.primary();
     if (!this.is("^")) return base;
     this.next();
+    const open = this.i;
     let e;
     if (this.is("(")) e = this.primary();
     else {
@@ -108,7 +130,9 @@ class Parser {
       // functions, so ask. (For t^2 e^(-t) or s^2(s+1) only one reading is possible.)
       const exponential = base.t === "num" || (base.t === "var" && (base.name === "e" || base.name === "pi"));
       if (exponential && this.startsFactor() && !this.peek().space) {
-        throw new InputError(`I can't tell where the power ends near "^${sign < 0 ? "-" : ""}${tok.text}${this.rest().slice(0, 6)}". Put it in brackets: e^(-2t) if the t is part of the power, or e^(-2)*t if it isn't.`);
+        const near = this.rest().slice(0, 6), ends = [this.i];
+        while (this.startsFactor() && !this.peek().space && !FUNCS.has(this.peek().v)) { this.power(); ends.push(this.i); }
+        throw new InputError(`I can't tell where the power ends near "^${sign < 0 ? "-" : ""}${tok.text}${near}". Put it in brackets: e^(-2t) if the t is part of the power, or e^(-2)*t if it isn't.`, ends.length > 1 ? this.readings(from, open, ends, true) : null);
       }
     }
     if (base.t === "y") {
@@ -182,9 +206,9 @@ function finish(p, what) {
 
 /** One expression. */
 export function parse(src) {
-  const toks = tokenize(src);
+  const read = tokenize(src), { toks } = read;
   if (!toks.length) throw new InputError("There's nothing to work with yet: type an expression.");
-  const p = new Parser(toks);
+  const p = new Parser(read);
   const ast = p.expr();
   finish(p, "expression");
   return ast;
@@ -192,10 +216,10 @@ export function parse(src) {
 
 /** An equation: { lhs, rhs }. */
 export function parseEquation(src) {
-  const toks = tokenize(src);
+  const read = tokenize(src), { toks } = read;
   if (!toks.length) throw new InputError("There's nothing to work with yet: type an equation such as y'' + 4y = cos(2t).");
   if (!toks.some((t) => t.type === "=")) throw new InputError("An equation needs an = sign, for example y'' + 4y = cos(2t).");
-  const p = new Parser(toks);
+  const p = new Parser(read);
   if (p.is("=")) throw new InputError("Something is missing before the = sign.");
   const lhs = p.expr();
   if (!p.is("=")) finish(p, "equation");

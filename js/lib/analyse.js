@@ -2,7 +2,8 @@
 // analyse(input) returns either
 //   { ok: true, kind, sig, cap, num, lead, poles, zeros, cancelled, roc, terms, imp, kicks,
 //     groups, delayed, picks, tWindow, sWindow, steps }
-// or { ok: false, message } with a message written for the person who typed the input.
+// or { ok: false, message, readings } with a message written for the person who typed the
+// input, and what it could have meant if it has more than one meaning (InputError).
 //
 // The transform is a sum of pieces, F(s) = Σ e^(−sT) F_T(s), one per time T at which
 // something starts (a step switching on, or an impulse); without delays there is one
@@ -46,7 +47,7 @@ export function analyse(input) {
     const m = input.mode === "ode" ? fromOde(input) : input.mode === "rational" ? fromRational(input) : fromFunction(input);
     return finish(m);
   } catch (e) {
-    if (e instanceof InputError) return { ok: false, message: e.message };
+    if (e instanceof InputError) return { ok: false, message: e.message, readings: e.readings };
     return { ok: false, message: "Something went wrong while working that out, so there's no result to show. (" + e.message + ")" };
   }
 }

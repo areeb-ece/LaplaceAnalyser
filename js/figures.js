@@ -2,6 +2,7 @@
 // screen reader, its tools, and what the pointer and the keyboard do in it. The drawing is
 // in views/, which knows none of this.
 import { paintPlane, planeBox, planeTitle, homeWindow } from "./views/plane.js";
+import { paintRaised, groundAt, sheetAt, onChimney } from "./views/surface.js";
 import { paintArrows, dialsOf } from "./views/arrows.js";
 import { paintTime, timeBox } from "./views/time.js";
 import { paintIntegral } from "./views/integral.js";
@@ -12,7 +13,8 @@ import { evalTerm } from "./lib/terms.js";
 import { verdict, spoken, aloud, onPole } from "./lib/reading.js";
 import { texNum, texComplex, texTime } from "./lib/tex.js";
 import { probePath, indexAt } from "./probe.js";
-import { tint } from "./math.js";
+import { tint, prose } from "./math.js";
+import { h, choice } from "./ui.js";
 
 export const pickOf = (state) => state.model.picks.find((q) => q.id === (state.hover ?? state.pick)) ?? null;
 /** A complex value as it is printed everywhere: three decimals, or powers of ten once it is huge. */
@@ -36,42 +38,86 @@ function poleAt(state, size, x, y, r) {
   return best;
 }
 
+// On The integral the plane can be raised, and at full size it is shown both ways at once.
+const BOTH = 700; // the least width two drawings of it fit in
+const panesOf = (s, w) => {
+  if (s.page !== "integral") return [{ x: 0, w, raised: false }];
+  if (s.big === "plane" && w >= BOTH && !s.nogl) return [{ x: 0, w: w / 2 - 12, raised: false }, { x: w / 2 + 12, w: w / 2 - 12, raised: true }];
+  return [{ x: 0, w, raised: s.raised }];
+};
+/** The plane, flat or raised, or both side by side: o.panes says which. */
+function paintPlanes(g, state, o, cache) {
+  for (const pane of o.panes ?? panesOf(state, g.w)) {
+    const move = (put) => (words, x, y, q) => put(words, x + pane.x, y, q), part = { ...g, w: pane.w, math: move(g.math), text: move(g.text) };
+    g.ctx.save();
+    g.ctx.translate(pane.x, 0);
+    if (pane.raised) paintRaised(part, state, o, (cache.raised ??= {})); else paintPlane(part, state, o, cache);
+    g.ctx.restore();
+  }
+}
 export const plane = {
-  id: "plane", paint: paintPlane, role: "application", title: planeTitle,
-  needs: ["probe", "win", "pick", "hover", "held", "page", "first"],
-  hidden: (s) => s.raised && s.page === "integral",
-  options: (s) => ({ probe: s.page === "integral", pick: pickOf(s), linked: s.page === "working" && s.mode === "desk" && !s.big, held: s.held === "s", first: s.first && !s.touched, crossed: s.crossed }),
+  id: "plane", paint: paintPlanes, role: "application", title: planeTitle,
+  needs: ["probe", "win", "pick", "hover", "held", "page", "first", "raised", "cam", "rise", "opts"],
+  options: (s) => ({ probe: s.page === "integral", pick: pickOf(s), linked: s.page === "working" && s.mode === "desk" && !s.big, held: s.held === "s", first: s.first && !s.touched, crossed: s.crossed, small: s.mode === "phone" }),
   describe(s) {
     const q = pickOf(s), picked = q ? ` Picked: ${spoken(q)}.` : "", keys = "Square brackets step through the poles.";
     if (s.page === "working") return `The poles and zeros on the s-plane.${picked} ${keys}`;
-    return `The s-plane. s is ${aloud(texComplex(s.probe, 2))}. ${verdictAt(s)}.${picked} Arrow keys move s. ${keys}`;
+    return `The s-plane${s.raised ? ", raised to the size of the transform" : ""}. s is ${aloud(texComplex(s.probe, 2))}. ${verdictAt(s)}.${picked} Arrow keys move s${s.raised ? "; with Alt, they turn the plane" : ""}. ${keys}`;
   },
-  tools: [{ icon: "fit", label: () => "Fit", show: (s, c) => (s.page === "integral" && c.lost) || s.moved, run: null }],
+  tools: [{ icon: "fit", label: () => "Fit", show: (s, c) => (s.page === "integral" && (s.raised ? c.raised?.lost : c.lost)) || s.moved, run: null }],
+  extra(store, actions) {
+    const row = choice("How the plane is drawn", [["flat", "Flat"], ["raised", "Raised"]], (v) => actions.raise(v === "raised"));
+    return { el: row.el, update(s) { row.el.hidden = s.page !== "integral" || s.big === "plane"; row.set(s.raised ? "raised" : "flat"); } };
+  },
+  foot(store) {
+    const { opts } = store.state;
+    const limit = h("input", { type: "range", min: 0, max: 1, step: 0.01, value: opts.clamp }), set = (key, value) => store.patch("opts", { [key]: value });
+    limit.addEventListener("input", () => set("clamp", Number(limit.value)));
+    const check = (words, key) => { const b = h("input", { type: "checkbox", checked: opts[key] }); b.addEventListener("change", () => set(key, b.checked)); return h("label", {}, b, prose(h("span"), words)); };
+    const controls = h("div", { class: "sctl" }, h("label", {}, "Height limit", limit), check("Log height", "log"), check("$e^{st}$ waves", "samples")), sorry = h("p", { class: "nogl", role: "status", text: "This browser can’t draw the raised plane. The flat one shows the same poles and zeros." });
+    return { el: h("div", {}, controls, sorry), update(s) { const up = s.page === "integral" && !s.nogl; controls.hidden = !up || !(s.raised || s.big === "plane"); sorry.hidden = !(s.nogl && s.page === "integral"); } };
+  },
   wire(fig, store, actions) {
     const { canvas, size, cache } = fig, { state } = store;
     fig.el.querySelector('[data-tool="fit"]').addEventListener("click", () => actions.fitPlane());
     canvas.setAttribute("aria-roledescription", "plane");
-    const box = () => planeBox(state, size.w, size.h), drives = () => state.page === "integral", off = (p) => (drives() && cache.at ? Math.hypot(p[0] - cache.at[0], p[1] - cache.at[1]) : Infinity);
-    const put = (x, y) => { const b = box(), step = stepOf(state.win); actions.setProbe(snap(b.iX(x), step), snap(b.iY(y), step)); };
+    const flatPane = () => panesOf(state, size.w)[0], box = () => planeBox(state, flatPane().w, size.h), drives = () => state.page === "integral";
+    // which drawing a point is in, and where in it
+    const paneAt = (p) => { const list = panesOf(state, size.w), pane = list.length > 1 && p[0] >= list[1].x - 12 ? list[1] : list[0]; return { ...pane, p: [p[0] - pane.x, p[1]] }; };
+    const near = (marks, p) => Math.min(...marks.filter(Boolean).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1])));
+    const offS = (at) => (!drives() ? Infinity : at.raised ? near([cache.raised?.at, cache.raised?.tip], at.p) : near([cache.at], at.p));
+    const put = (s) => { if (s) { const step = stepOf(state.win); actions.setProbe(snap(s.re, step), snap(s.im, step)); } };
+    const putFlat = (x, y) => { const b = box(); put({ re: b.iX(x), im: b.iY(y) }); };
+    // the pole a point is on: near its cross, or anywhere on its chimney
+    const pole = (at, r) => {
+      if (!at.raised) return poleAt(state, { w: at.w, h: size.h }, ...at.p, r);
+      const s = sheetAt(state, at.w, size.h, ...at.p);
+      if (!s || !onChimney(state, s)) return null;
+      const far = (q) => (q.p ? Math.min(Math.hypot(q.p.re - s.re, q.p.im - s.im), Math.hypot(q.p.re - s.re, q.p.im + s.im)) : Infinity);
+      return state.model.picks.reduce((a, q) => (far(q) < (a ? far(a) : Infinity) ? q : a), null)?.id ?? null;
+    };
     let drag = null;
     const fingers = new Map();
-    const zoom = (k, x, y) => {
+    const zoomFlat = (k, x, y) => {
       const b = box(), { win } = state, half = Math.min(1e7, Math.max(1e-3, win.half * k)), r = half / win.half, px = x == null ? win.cx : b.iX(x), py = y == null ? win.cy : b.iY(y);
       actions.setWindow({ cx: px + (win.cx - px) * r, cy: py + (win.cy - py) * r, half, wide: win.wide * r });
     };
-    fig.zoom = zoom;
+    const zoomUp = (k) => actions.turn({ zoom: Math.min(6, Math.max(0.5, state.cam.zoom / k)) });
+    const zoom = (at, k, x, y) => (at.raised ? zoomUp(k) : zoomFlat(k, x, y));
+    const turn = (from, dx, dy) => actions.turn({ az: from.az - dx * 0.008, pol: Math.min(1.5, Math.max(0.08, from.pol - dy * 0.008)) });
     canvas.addEventListener("pointerdown", (e) => {
-      if (e.button || plane.hidden(state)) return;
-      const p = position(canvas, e), touch = e.pointerType === "touch";
+      if (e.button && !(e.button === 2 && paneAt(position(canvas, e)).raised)) return;
+      const at = paneAt(position(canvas, e)), { p } = at, touch = e.pointerType === "touch";
       if (touch) {
         fingers.set(e.pointerId, p);
-        if (fingers.size === 2) { const [a, b] = [...fingers.values()]; drag = { kind: "pinch", far: Math.hypot(a[0] - b[0], a[1] - b[1]) }; if (state.held) actions.hold(null); return; }
+        if (fingers.size === 2) { const [a, b] = [...fingers.values()]; drag = { kind: "pinch", at, far: Math.hypot(a[0] - b[0], a[1] - b[1]) }; if (state.held) actions.hold(null); return; }
       }
-      const near = off(p);
-      if (near <= (touch ? FINGER : MOUSE)) drag = { kind: "s", dx: cache.at[0] - p[0], dy: cache.at[1] - p[1] };
-      else drag = { kind: touch ? "tap" : "pan", p, win: state.win, moved: false, pole: poleAt(state, size, ...p, touch ? 24 : 15) };
+      const grab = at.raised ? cache.raised?.at : cache.at;
+      if (!e.button && !e.shiftKey && offS(at) <= (touch ? FINGER : MOUSE)) drag = { kind: "s", at, dx: grab[0] - p[0], dy: grab[1] - p[1] };
+      else if (at.raised && (e.button === 2 || e.shiftKey)) drag = { kind: "slide", at, win: state.win, from: groundAt(state, at.w, size.h, ...p) };
+      else drag = { kind: at.raised ? "turn" : touch ? "tap" : "pan", at, p, win: state.win, cam: state.cam, moved: false, touch, pole: pole(at, touch ? 24 : 15) };
       canvas.toggleAttribute("data-held", true);
-      if (drag.kind === "tap") return; // a swipe scrolls the page
+      if (touch && drag.kind !== "s") return; // a swipe scrolls the page
       canvas.setPointerCapture(e.pointerId);
       canvas.focus({ preventScroll: true });
       if (drag.kind === "s") actions.hold("s");
@@ -79,22 +125,27 @@ export const plane = {
     // only a finger that lands on the point holds it: everywhere else the page scrolls
     canvas.addEventListener("touchstart", (e) => { if (drag?.kind === "s" || drag?.kind === "pinch") e.preventDefault(); }, { passive: false });
     canvas.addEventListener("pointermove", (e) => {
-      if (plane.hidden(state)) return;
-      const p = position(canvas, e);
-      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, p);
       if (!drag) {
         if (e.pointerType === "touch") return;
-        const pole = poleAt(state, size, ...p, 15), hold = off(p) <= MOUSE;
-        canvas.dataset.over = hold ? "s" : pole ? "pole" : "";
-        actions.hover(hold ? null : pole);
-      } else if (drag.kind === "s") put(p[0] + drag.dx, p[1] + drag.dy);
-      else if (drag.kind === "pinch" && fingers.size === 2) { const [a, b] = [...fingers.values()], far = Math.hypot(a[0] - b[0], a[1] - b[1]); if (far > 8) { zoom(drag.far / far, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); drag.far = far; } }
-      else if (drag.kind === "pan") {
-        if (!drag.moved && Math.hypot(p[0] - drag.p[0], p[1] - drag.p[1]) < 4) return;
+        const at = paneAt(position(canvas, e)), hold = offS(at) <= MOUSE, over = hold ? null : pole(at, 15);
+        canvas.dataset.over = hold ? "s" : over ? "pole" : "";
+        actions.hover(over);
+        return;
+      }
+      const whole = position(canvas, e), p = [whole[0] - drag.at.x, whole[1]], { at } = drag;
+      if (fingers.has(e.pointerId)) fingers.set(e.pointerId, p);
+      if (drag.kind === "s") { const x = p[0] + drag.dx, y = p[1] + drag.dy; if (at.raised) put(groundAt(state, at.w, size.h, x, y)); else putFlat(x, y); }
+      else if (drag.kind === "pinch") { if (fingers.size === 2) { const [a, b] = [...fingers.values()], far = Math.hypot(a[0] - b[0], a[1] - b[1]); if (far > 8) { zoom(at, drag.far / far, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); drag.far = far; } } }
+      else if (drag.kind === "slide") {
+        // measured in the window as it was when the drag began, so the plane follows the pointer
+        const to = drag.from && groundAt({ ...state, win: drag.win }, at.w, size.h, ...p);
+        if (to) actions.setWindow({ ...drag.win, cx: drag.win.cx - (to.re - drag.from.re), cy: drag.win.cy - (to.im - drag.from.im) });
+      } else {
+        if (!drag.moved && Math.hypot(p[0] - drag.p[0], p[1] - drag.p[1]) < (drag.touch ? 10 : 4)) return;
         drag.moved = true;
-        const { k } = box();
-        actions.setWindow({ ...drag.win, cx: drag.win.cx - (p[0] - drag.p[0]) / k, cy: drag.win.cy + (p[1] - drag.p[1]) / k });
-      } else if (drag.kind === "tap" && Math.hypot(p[0] - drag.p[0], p[1] - drag.p[1]) > 10) drag.moved = true;
+        if (drag.kind === "turn") turn(drag.cam, p[0] - drag.p[0], drag.touch ? 0 : p[1] - drag.p[1]);
+        else if (drag.kind === "pan") { const { k } = box(); actions.setWindow({ ...drag.win, cx: drag.win.cx - (p[0] - drag.p[0]) / k, cy: drag.win.cy + (p[1] - drag.p[1]) / k }); }
+      }
     });
     const end = (e) => {
       fingers.delete(e.pointerId);
@@ -104,27 +155,31 @@ export const plane = {
       drag = null;
       canvas.toggleAttribute("data-held", false);
       if (was.kind === "s") actions.hold(null);
-      if (!done || was.moved || (was.kind !== "pan" && was.kind !== "tap")) return;
+      if (!done || was.moved || !was.p) return;
       if (was.pole) actions.pick(was.pole);
-      else if (drives()) put(...was.p);
-      else actions.pick(null);
+      else if (!drives()) actions.pick(null);
+      else if (was.at.raised) put(sheetAt(state, was.at.w, size.h, ...was.p));
+      else putFlat(...was.p);
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
     canvas.addEventListener("pointerleave", (e) => { if (!drag && e.pointerType !== "touch") actions.hover(null); });
+    canvas.addEventListener("contextmenu", (e) => { if (paneAt(position(canvas, e)).raised) e.preventDefault(); });
     canvas.addEventListener("wheel", (e) => {
       // a plain wheel scrolls a page that scrolls, and zooms one that doesn't
-      if (plane.hidden(state) || (!e.ctrlKey && document.documentElement.scrollHeight > innerHeight + 1)) return;
+      if (!e.ctrlKey && document.documentElement.scrollHeight > innerHeight + 1) return;
       e.preventDefault();
-      zoom(Math.exp(e.ctrlKey ? Math.max(-0.3, Math.min(0.3, e.deltaY * 0.01)) : Math.sign(e.deltaY) * 0.12), ...position(canvas, e));
+      const at = paneAt(position(canvas, e));
+      zoom(at, Math.exp(e.ctrlKey ? Math.max(-0.3, Math.min(0.3, e.deltaY * 0.01)) : Math.sign(e.deltaY) * 0.12), ...at.p);
     }, { passive: false });
     canvas.addEventListener("keydown", (e) => {
       canvas.toggleAttribute("data-held", false);
-      if (e.ctrlKey || e.metaKey || plane.hidden(state)) return;
-      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key], unit = stepOf(state.win), step = e.shiftKey ? 100 * unit : e.altKey ? unit : 10 * unit;
-      if (d && drives()) actions.setProbe(snap(state.probe.re + d[0] * step, unit / 100), snap(state.probe.im + d[1] * step, unit / 100));
-      else if (e.key === "+" || e.key === "=") zoom(1 / 1.25);
-      else if (e.key === "-" || e.key === "_") zoom(1.25);
+      if (e.ctrlKey || e.metaKey) return;
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key], unit = stepOf(state.win), step = e.shiftKey ? 100 * unit : e.altKey ? unit : 10 * unit, up = drives() && state.raised && !state.nogl;
+      if (d && up && e.altKey) turn(state.cam, d[0] * 10, -d[1] * 8);
+      else if (d && drives()) actions.setProbe(snap(state.probe.re + d[0] * step, unit / 100), snap(state.probe.im + d[1] * step, unit / 100));
+      else if (e.key === "+" || e.key === "=") zoom({ raised: up }, 1 / 1.25);
+      else if (e.key === "-" || e.key === "_") zoom({ raised: up }, 1.25);
       else if (e.key === "0") actions.fitPlane();
       else return;
       e.preventDefault();

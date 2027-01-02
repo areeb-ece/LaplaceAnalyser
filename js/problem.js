@@ -6,7 +6,8 @@ import { h, clear, choice, rove } from "./ui.js";
 import { m, tex, prose } from "./math.js";
 import { icon } from "./icons.js";
 import { mathField } from "./mathfield.js";
-import { parseEquation } from "./lib/parse.js";
+import { parse, parseEquation } from "./lib/parse.js";
+import { astTex } from "./lib/tex.js";
 import { odeFromAst } from "./lib/ode.js";
 import { DEFAULT_PRESET } from "./lib/presets.js";
 
@@ -68,10 +69,16 @@ export function createProblem(store, actions, openExamples) {
   box.addEventListener("click", (e) => { if (e.target === box || e.target === before) expr.focus(); });
   const keys = h("div", { class: "keys", role: "toolbar", "aria-label": "Maths keys" }), refresh = rove(keys);
   const error = h("p", { class: "error", id: "inError", role: "alert", hidden: true });
+  // text that could mean two things isn't guessed at: one button for each meaning
+  const answers = h("div", { class: "answers", role: "group", "aria-labelledby": "inError", hidden: true });
+  const drawAnswers = (readings) => {
+    answers.hidden = !readings;
+    answers.replaceChildren(...(readings ?? []).map(({ text, piece }) => h("button", { class: "btn", type: "button", on: { mousedown: (e) => e.preventDefault(), click: () => { expr.replace(text); send(); draw(); expr.focus(); } } }, m(astTex(parse(piece))))));
+  };
   const starts = h("div", { class: "starts", role: "group", "aria-label": "Starting values" });
   // An example takes the place of what was typed, so what was typed can be had back.
   const back = h("button", { class: "quiet back", type: "button", hidden: true, text: "Back to what you typed", on: { click: () => { const was = typed; typed = null; actions.setInput(was); draw(); expr.focus(); } } });
-  const el = h("section", { class: "problem", "aria-label": "Your problem" }, h("div", { class: "kind" }, kinds.el, examples), box, keys, where, error, starts, back);
+  const el = h("section", { class: "problem", "aria-label": "Your problem" }, h("div", { class: "kind" }, kinds.el, examples), box, keys, where, error, answers, starts, back);
 
   // While the box is in use its keys show. They go only once a press that takes the focus
   // elsewhere is over, so nothing moves from under the pointer.
@@ -124,7 +131,7 @@ export function createProblem(store, actions, openExamples) {
     }, 300);
   }
 
-  let errorTimer = 0;
+  let errorTimer = 0, asked = null;
   function draw() {
     const { input, error: message } = state, now = kind();
     kinds.set(input.mode);
@@ -145,7 +152,7 @@ export function createProblem(store, actions, openExamples) {
     back.hidden = !typed;
     // while someone is still typing, the sentence about what's wrong waits for a pause
     clearTimeout(errorTimer);
-    const say = () => { expr.invalid(!!state.error); el.toggleAttribute("data-bad", !!state.error); error.hidden = !state.error; if (error.textContent !== (state.error ?? "")) error.textContent = state.error ?? ""; };
+    const say = () => { expr.invalid(!!state.error); el.toggleAttribute("data-bad", !!state.error); error.hidden = !state.error; const words = state.readings ? "Which did you mean?" : state.error ?? ""; if (error.textContent !== words) error.textContent = words; if (asked !== state.readings) drawAnswers(asked = state.readings); };
     const wait = quiet - performance.now();
     if (message && !el.hasAttribute("data-bad") && wait > 0) errorTimer = setTimeout(say, wait); else say();
   }

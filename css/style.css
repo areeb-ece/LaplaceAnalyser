@@ -118,6 +118,7 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 .error { margin-top: 10px; font-size: var(--t-sub); }
 .starts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 10px; }
 .starts label { display: inline-flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+.answers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 .back { margin-top: 2px; }
 .stale { margin-top: 16px; padding-left: 14px; border-left: 1px dashed var(--ink-2); color: var(--ink-2); }
 
@@ -233,6 +234,11 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 .ml.it { font-style: italic; }
 .ml.halo { text-shadow: 2px 0 1px var(--plate), -2px 0 1px var(--plate), 0 2px 1px var(--plate), 0 -2px 1px var(--plate), 2px 2px 1px var(--plate), -2px 2px 1px var(--plate), 2px -2px 1px var(--plate), -2px -2px 1px var(--plate); }
 
+/* under the raised plane */
+.sctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; min-height: 34px; font-size: var(--t-ui); }
+.sctl label { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; white-space: nowrap; }
+.nogl { padding-top: 4px; font-size: var(--t-ui); }
+
 /* ── time ── */
 .transport { display: flex; align-items: center; gap: 16px; min-height: 42px; padding-left: 40px; font-size: 17px; }
 .playb { width: 44px; padding: 0; border-color: var(--ink); }
@@ -270,6 +276,8 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 .phone .drive { padding-top: 6px; }
 .phone .drive .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
 .phone .drive .f-plane { height: 296px; }
+.phone.up .drive .f-plane { height: 400px; }
+.phone .sctl label { min-height: 44px; }
 .phone .top .word { flex: 1; min-width: 112px; text-align: right; line-height: 1.1; }
 .phone .top .error { flex: 0 0 100%; margin: 0; }
 .phone .sbox { margin: 2px 0 0; font-size: 19px; }

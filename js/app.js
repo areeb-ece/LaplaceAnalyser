@@ -14,6 +14,7 @@ import { createRules } from "./rules.js";
 import { createExamples, createHelp } from "./sheets.js";
 import { analyse } from "./lib/analyse.js";
 import { startTime, simplest, sameTex } from "./lib/reading.js";
+import { loadSurface, surface, HOME } from "./views/surface.js";
 import { fmt, texTime } from "./lib/tex.js";
 import { PRESETS, DEFAULT_PRESET } from "./lib/presets.js";
 
@@ -57,10 +58,10 @@ let worked = now.ok ? was.input : was.worked, model = now.ok ? now : worked ? an
 if (!model?.ok) { worked = EMPTY; model = analyse(EMPTY); }
 const freshTime = (mod, tMax = mod.tWindow) => ({ t: startTime(mod, tMax), tMax, playing: false });
 const store = createStore({
-  input: was.input, model, error: now.ok ? null : now.message, preset: null, probe: was.probe, opts: was.opts,
+  input: was.input, model, error: now.ok ? null : now.message, readings: now.readings ?? null, preset: null, probe: was.probe, opts: was.opts,
   time: { ...freshTime(model), speed: 1 }, win: homeWindow(model), moved: false,
   page: was.page, mode: modeNow(), figure: "plane", raised: was.raised, big: null, first: was.first, touched: false, met: false,
-  pick: model.picks.some((q) => q.id === was.pick) ? was.pick : null, hover: null, from: null, held: null, fit: false, crossed: false,
+  pick: model.picks.some((q) => q.id === was.pick) ? was.pick : null, hover: null, from: null, held: null, fit: false, crossed: false, cam: HOME, rise: 1, nogl: false,
 });
 const { state } = store;
 
@@ -75,6 +76,7 @@ const actions = {
     store.set("input", next);
     if (!same) { set("first", false); store.set("preset", null); } // typed over: no longer the example as it was loaded
     store.set("error", mod.ok ? null : mod.message);
+    store.set("readings", mod.readings ?? null);
     if (!mod.ok) return;
     const fresh = JSON.stringify(worked) !== JSON.stringify(next);
     worked = next;
@@ -125,7 +127,15 @@ const actions = {
   fitPlane() {
     const win = homeWindow(state.model), { re, im } = state.probe, far = state.page === "integral" ? Math.max(Math.abs(im) * 1.15 / win.half, (Math.abs(re - win.cx) * 1.15) / win.wide, 1) : 1;
     store.set("win", { ...win, half: win.half * far, wide: win.wide * far });
+    store.set("cam", HOME);
     set("moved", false);
+  },
+  /** Turn or zoom the raised plane. */
+  turn(part) { store.set("cam", { ...state.cam, ...part }); set("moved", true); },
+  /** Raise the plane, or lay it flat. */
+  raise(on) {
+    set("raised", on);
+    if (on) lift(); else store.set("rise", 1);
   },
   fitPath() { set("fit", !state.fit); },
   setTime(t) { store.patch("time", { t, playing: false }); },
@@ -148,9 +158,26 @@ const actions = {
     store.set("hover", null);
     store.set("pick", ids[(i < 0 ? (d > 0 ? 0 : ids.length - 1) : i + d + ids.length) % ids.length]);
   },
-  big(id) { set("big", state.big === id ? null : id); },
+  big(id) { set("big", state.big === id ? null : id); if (state.big === "plane" && state.page === "integral") loadSurface().then((ok) => (ok ? store.touch("raised") : store.set("nogl", true))); },
   show,
 };
+
+// The raised plane needs Three.js, which is loaded the first time. The sheet then rises from flat.
+let rising = 0;
+async function lift() {
+  const quiet = matchMedia("(prefers-reduced-motion: reduce)").matches, mine = ++rising;
+  store.set("rise", quiet ? 1 : 0);
+  const ok = await loadSurface();
+  if (!ok) { store.set("nogl", true); set("raised", false); return; }
+  const from = performance.now(), step = (now) => {
+    if (mine !== rising) return;
+    const k = quiet ? 1 : Math.min(1, Math.max(0, (now - from) / 240));
+    store.set("rise", 1 - (1 - k) ** 3);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+surface.again = () => store.touch("raised");
 
 // ── the parts ──
 const examples = createExamples((id) => { examples.close(); problem.load(id); }), help = createHelp();
@@ -223,7 +250,7 @@ function stripOf(ids) {
 }
 function layout() {
   const { mode, page, first } = state, phone = mode === "phone", working = page === "working", focus = document.activeElement;
-  app.className = `app ${mode} st-${page}${first ? " first" : ""}${state.big ? " full" : ""}`;
+  app.className = `app ${mode} st-${page}${first ? " first" : ""}${state.raised ? " up" : ""}${state.big ? " full" : ""}`;
   arrange(right, phone ? [disc, more] : [helpBtn, disc]);
   arrange(head, phone ? [name, right, tabs.el] : [name, tabs.el, right]);
   tabs.set(page);
@@ -262,7 +289,7 @@ new ResizeObserver(() => rules.later()).observe(main);
 
 // ── every change, once per frame ──
 let saveTimer = 0;
-const LAYOUT = ["page", "mode", "figure", "big", "first", "raised"], SAVED = ["input", "probe", "opts", "page", "pick", "raised", "first"];
+const LAYOUT = ["page", "mode", "figure", "big", "first", "raised", "nogl"], SAVED = ["input", "probe", "opts", "page", "pick", "raised", "first"];
 const save = () => storage.set(STATE_KEY, { v: VERSION, input: state.input, ...(state.error ? { worked } : {}), probe: state.probe, opts: state.opts, page: state.page, pick: state.pick, raised: state.raised, ...(state.first ? { first: true } : {}) });
 function update(s, dirty) {
   problem.update(s, dirty);
@@ -280,6 +307,7 @@ store.on(update);
 for (const q of [WIDE, MIDDLE]) q.addEventListener("change", () => set("mode", modeNow()));
 onSchemeChange(() => { drawDisc(); store.touch("scheme"); });
 drawDisc();
+if (state.raised) lift();
 update(state, ALL);
 // Labels and axis numbers are measured in these faces: draw again once they have loaded.
 Promise.all(['15px "CMU Concrete"', 'italic 15px "CMU Concrete"', "13px KaTeX_Main", "italic 13px KaTeX_Math"].map((f) => document.fonts.load(f))).then(() => document.fonts.ready).then(() => { store.touch("scheme"); store.touch("fonts"); store.touch("steps"); }, () => {});

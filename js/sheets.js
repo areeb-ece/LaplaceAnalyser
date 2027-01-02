@@ -35,7 +35,10 @@ export function createExamples(load) {
     none.textContent = any ? "" : `No example has “${find.value.trim()}” in it.`;
   }
   find.addEventListener("input", filter);
-  return sheet("Examples", h("div", { class: "sheetbody" }, find, none, list), () => { if (!groups) build(); find.value = ""; filter(); find.focus(); });
+  // Escape in a search field would only empty it; here it closes the sheet, as everywhere in it
+  find.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); made.close(); } });
+  const made = sheet("Examples", h("div", { class: "sheetbody" }, find, none, list), () => { if (!groups) build(); find.value = ""; filter(); find.focus(); });
+  return made;
 }
 
 // What can be typed, what each kind takes, and the keys. Maths between $ signs.

@@ -13,7 +13,7 @@ const HISTORY = 200;
 
 /**
  * mathField({ id, compact, label, describedBy, onChange(text), onEnter(), onMove() }) →
- *   { el, text(), set(text), insert(keys), focus(), focused(), invalid(on), undo(), canUndo(), slot() }
+ *   { el, text(), set(text), replace(text), insert(keys), focus(), focused(), invalid(on), undo(), canUndo(), slot() }
  * id goes on the hidden text box, so a <label for> works. The text is in parse.js's
  * syntax. onMove is called after every drawing: the cursor may be in another slot now, and
  * slot() says which: "power", "top", "bottom", "root", or "" on the main line.
@@ -224,6 +224,8 @@ export function mathField({ id, compact = false, label = "", describedBy = "", o
     el,
     text: () => F.textOf(st),
     set(text) { F.reset(st, text); undo.length = redo.length = 0; draw(); },
+    /** The same, as an edit that can be undone. */
+    replace(text) { edit(() => F.reset(st, text)); },
     /** Type these keys at the cursor (the buttons under the box). */
     insert(keys) { edit(() => F.type(st, keys)); },
     focus() { input.focus({ preventScroll: true }); },
