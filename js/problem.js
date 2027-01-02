@@ -52,6 +52,7 @@ export function createProblem(store, actions, openExamples) {
     if (kind().id === "ode" && boxes.length) { for (const b of boxes) b.sent = b.field.text() || "0"; part.ics = [...boxes.map((b) => b.sent), ...state.input.ics.slice(boxes.length)]; }
     actions.setInput(part);
   };
+  const enter = () => { quiet = 0; send(); draw(); }; // done typing: what is wrong is said at once
   const later = () => { clearTimeout(timer); waiting = true; quiet = performance.now() + 800; timer = setTimeout(send, 180); };
   // Another kind or an example changes what the boxes hold. What was being typed is sent
   // first, and the boxes are refilled at once, not a frame later, so keys that follow
@@ -64,7 +65,7 @@ export function createProblem(store, actions, openExamples) {
   const slot = h("span", { id: "inSlot", "aria-live": "polite" }), reading = h("span", { id: "inRead", "aria-live": "polite" }), where = h("p", { class: "where", hidden: true }, slot, reading);
   let expr = null; // it draws itself while it is being made, before there is anything to undo
   const undo = h("button", { class: "btn icon undo", type: "button", title: "Undo", "aria-label": "Undo", disabled: true, on: { mousedown: (e) => e.preventDefault(), click: () => { expr.undo(); expr.focus(); } } }, icon("undo"));
-  expr = mathField({ id: "inExpr", describedBy: "inSlot inRead inError", onChange: later, onEnter: send, onMove: () => { undo.disabled = !expr?.canUndo(); drawSlot(); } });
+  expr = mathField({ id: "inExpr", describedBy: "inSlot inRead inError", onChange: later, onEnter: enter, onMove: () => { undo.disabled = !expr?.canUndo(); drawSlot(); } });
   const box = h("div", { class: "maths" }, before, expr.el, undo);
   box.addEventListener("click", (e) => { if (e.target === box || e.target === before) expr.focus(); });
   const keys = h("div", { class: "keys", role: "toolbar", "aria-label": "Maths keys" }), refresh = rove(keys);
@@ -97,7 +98,7 @@ export function createProblem(store, actions, openExamples) {
       clear(starts);
       boxes = Array.from({ length: order }, (_, k) => {
         const one = { sent: input.ics[k] ?? "0", name: m("") };
-        one.field = mathField({ id: "inIc" + k, compact: true, label: yWords(k), describedBy: "inError", onChange: later, onEnter: send });
+        one.field = mathField({ id: "inIc" + k, compact: true, label: yWords(k), describedBy: "inError", onChange: later, onEnter: enter });
         one.field.set(one.sent);
         starts.append(h("label", { for: "inIc" + k }, one.name, one.field.el));
         return one;

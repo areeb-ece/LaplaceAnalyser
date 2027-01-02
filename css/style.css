@@ -223,10 +223,10 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 .sbox { display: flex; align-items: center; gap: var(--s2); margin-top: 6px; font-size: 21px; white-space: nowrap; }
 .word { font-size: var(--t-verdict); line-height: 1.2; }
 .lines .word { margin: 34px 0 10px; }
-.big { margin-top: 26px; font-size: var(--m-display); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-bottom: 4px; }
+.big { margin-top: 26px; font-size: var(--m-display); display: flex; flex-wrap: wrap; align-items: center; gap: 8px .3em; }
+.big .eqs { padding: 0; }
 .big + p { margin-top: 12px; }
 .big .m { white-space: nowrap; }
-.big .m + .m { margin-left: .3em; }
 @media (hover: hover) { .ref:hover { text-decoration: underline solid 2px; } }
 
 /* ── figures ── */

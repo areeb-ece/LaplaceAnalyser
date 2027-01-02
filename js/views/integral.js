@@ -83,7 +83,7 @@ export function paintIntegral(g, state, o, cache) {
   // what each impulse added, named beside its own arrow
   for (const k of kicks) {
     const a = k.T ? P(k.T) : [b.X(path.kick.re), b.Y(path.kick.im)], v = k.T ? impulseAt(k, probe) : path.kick, x = a[0] - (v.re * b.k) / 2, y = a[1] + (v.im * b.k) / 2;
-    if (b.has(x, y) && Math.hypot(v.re, v.im) * b.k > 24) g.math(impTex(k.imp, k.T), x + 8, y + (v.im * v.re > 0 ? 12 : -12), { color: pal.running });
+    if (b.has(x, y) && Math.hypot(v.re, v.im) * b.k > 24) g.math(impTex(k.imp, k.T), x + 8, y + (tip[1] > y ? -12 : 12), { color: pal.running }); // on the side the sum isn't
   }
   if (out) {
     let left = 0;

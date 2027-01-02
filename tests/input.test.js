@@ -126,3 +126,18 @@ test("nearly coincident poles are refused rather than shown wrong", () => {
     assert.ok(Math.abs(evalSignal(m, t) - want) < 1e-3 * want, "accepted but inaccurate");
   } else assert.match(m.message, /too close together/);
 });
+
+test("text with more than one meaning comes back with each of them, and each can be used", () => {
+  const ask = (input, field) => { const m = analyse(input); assert.equal(m.ok, false); assert.ok(m.readings?.length >= 2, `${input[field]} has readings`); return m.readings; };
+  const value = (text, t) => { const m = analyse(fn(text)); assert.ok(m.ok, `${text}: ${m.message}`); return evalSignal(m, t); };
+  // e^-2t is e^(-2t) or e^(-2)·t
+  const two = ask(fn("e^-2t"), "fn").map((r) => value(r.text, 1.3)).sort((a, b) => a - b), want = [Math.exp(-2.6), Math.exp(-2) * 1.3].sort((a, b) => a - b);
+  assert.equal(two.length, 2);
+  two.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-12, `${v} against ${want[i]}`));
+  // the rest of the text is kept as it was, on both sides
+  const more = ask(fn("3 + 2e^-2t + cos(5t)"), "fn");
+  for (const r of more) { assert.ok(r.text.startsWith("3 + 2") && r.text.endsWith(" + cos(5t)"), r.text); value(r.text, 1); }
+  for (const r of ask(rat("1/s(s+1)"), "rational")) assert.ok(analyse(rat(r.text)).ok || /degree|divide|top/i.test(analyse(rat(r.text)).message), r.text);
+  // anything else that is refused offers nothing to choose from
+  assert.equal(analyse(fn("ln(t)")).readings ?? null, null);
+});

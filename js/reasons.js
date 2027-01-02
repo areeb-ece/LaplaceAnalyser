@@ -2,6 +2,7 @@
 // visit, three sentences and one thing to do stand there instead.
 import { h } from "./ui.js";
 import { tex, prose, tint } from "./math.js";
+import { layMaths } from "./lines.js";
 import { verdictAt, valueTex } from "./figures.js";
 import { why, onPole, transformTex } from "./lib/reading.js";
 import { evalTransformAt } from "./lib/analyse.js";
@@ -28,7 +29,7 @@ export function createReasons(store, actions) {
   }
   const fill = () => { for (const [b, v] of [[re, state.probe.re], [im, state.probe.im]]) if (b !== document.activeElement) b.value = String(Number(v.toPrecision(6))); };
 
-  const word = h("p", { class: "word", "aria-live": "polite" }), reason = h("p"), formula = h("span", { class: "m" }), value = h("span", { class: "m" }), big = h("div", { class: "big" }, formula, value), never = h("p");
+  const word = h("p", { class: "word", "aria-live": "polite" }), reason = h("p"), formula = h("div", { class: "eqs" }), value = h("span", { class: "m" }), big = h("div", { class: "big" }, formula, value), never = h("p");
   const lines = h("section", { class: "lines", "aria-label": "Why" });
 
   // ── the first visit ──
@@ -47,13 +48,17 @@ export function createReasons(store, actions) {
     def.hidden = phone;
   }
 
-  let model = null;
+  let model = null, width = 0;
+  // F(s), over as many lines as it takes
+  const size = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+  const lay = () => { width = big.clientWidth; if (width && model) layMaths(formula, `${tint("exact", `${model.cap}(s)`)} = ${transformTex(model)}`, { width: width - 2, size: size("--m-display"), least: state.mode === "phone" ? 15 : undefined }); };
+  new ResizeObserver(() => { if (big.clientWidth !== width) lay(); }).observe(big);
   return {
     sbox, word, lines, intro, bad,
     /** What stands in the lines at this width: on a phone s and the verdict are above, beside the plane. */
     fillLines(phone) { lines.replaceChildren(...(phone ? [] : [sbox, bad, word]), reason, big, never); },
     update(s, dirty) {
-      if (!["model", "probe", "page", "first", "layout", "time"].some((k) => dirty.has(k))) return;
+      if (!["model", "probe", "page", "first", "layout", "time", "fonts"].some((k) => dirty.has(k))) return;
       fill();
       const verdict = verdictAt(s), pole = onPole(s.model, s.probe), F = evalTransformAt(s.model, s.probe), cap = `${s.model.cap}(${S})`, phone = s.mode === "phone";
       if (word.textContent !== verdict) word.textContent = verdict;
@@ -67,7 +72,7 @@ export function createReasons(store, actions) {
       }
       prose(reason, why(s.model, s.probe, S));
       big.hidden = pole;
-      if (model !== s.model) { model = s.model; tex(formula, `\\displaystyle ${tint("exact", `${s.model.cap}(s)`)} = ${transformTex(s.model)}`); }
+      if (model !== s.model || dirty.has("fonts")) { model = s.model; lay(); }
       value.hidden = phone;
       if (!pole) tex(value, `= ${tint("exact", valueTex(F))}`);
       prose(never, pole ? `$${S}$ is on a pole${phone ? "." : `, where $${cap}$ blows up.`}` : convergence(s.model, s.probe) === "converges" ? "" : "The formula still gives a number, but the integral never reaches it.");
