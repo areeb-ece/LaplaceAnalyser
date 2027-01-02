@@ -22,7 +22,7 @@ export function braceUnder(r) {
 }
 
 /** Boxes on one line that are nearly touching, as one box. KaTeX cuts a marked part at its equals signs. */
-function joined(boxes, gap) {
+export function joined(boxes, gap) {
   const out = [];
   for (const r of boxes) {
     const near = out.at(-1);
@@ -30,6 +30,9 @@ function joined(boxes, gap) {
   }
   return out;
 }
+
+/** The line of a step that gets the brace: the last with the picked term in it. Room is made under it. */
+export const lineOf = (step) => [...step.querySelectorAll(".eq")].filter((e) => e.querySelector(".pk-on")).at(-1);
 
 /** spread() → { main, steps, mode, figure(id) → its plot element or null, big } for the page now on show. */
 export function createRules(store, spread) {
@@ -59,7 +62,8 @@ export function createRules(store, spread) {
     const on = [];
     for (const el of steps.querySelectorAll(".pk")) { const mine = !!q && el.classList.contains(`pk-${q.id}`); el.classList.toggle("pk-on", mine); if (mine) on.push(el); }
     const step = q ? stepFor(q, main, steps, `${q.id}|${state.from}|${mode}|${innerHeight}`) : null, two = q && needsTwo(q, state, mode);
-    for (const el of steps.querySelectorAll(".step")) { el.classList.toggle("braced", el === step); el.classList.toggle("two", el === step && !!two); }
+    const line = step && lineOf(step);
+    for (const el of steps.querySelectorAll(".eq")) { el.classList.toggle("braced", el === line); el.classList.toggle("two", el === line && !!two); }
     const o = main.getBoundingClientRect(), at = (r) => r && { x0: r.x0 - o.left, x1: r.x1 - o.left, y0: r.y0 - o.top, y1: r.y1 - o.top }, out = [];
     // a dotted line under what can be picked
     let dots = "";

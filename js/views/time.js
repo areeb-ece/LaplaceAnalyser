@@ -82,7 +82,7 @@ export function paintTime(g, state, o, cache) {
   if (other) {
     // the whole signal, named where it is clear of the rest
     const spot = leastCovering(b, 30, 18, [0.72, 0.8, 0.6, 0.88, 0.5].flatMap((q) => [-24, 8].map((dy) => ({ x: b.x + b.w * q - 15, y: b.Y(signal(b.iX(b.x + b.w * q))) + dy }))), ink);
-    if (spot) g.math(`${model.sig}(t)`, spot.x + 15, spot.y + 9, { align: "center", color: pal.ink2 });
+    if (spot) { g.math(`${model.sig}(t)`, spot.x + 15, spot.y + 9, { align: "center", color: pal.ink2 }); words.push([`$${model.sig}(t)$`, spot.x, spot.y + 9]); } // the value now keeps clear of it
   }
   for (const kick of model.kicks) {
     if (kick.T > tMax) continue;

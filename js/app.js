@@ -14,6 +14,7 @@ import { createRules } from "./rules.js";
 import { createExamples, createHelp } from "./sheets.js";
 import { analyse } from "./lib/analyse.js";
 import { startTime, simplest, sameTex } from "./lib/reading.js";
+import { createPicture } from "./export/picture.js";
 import { loadSurface, surface, HOME } from "./views/surface.js";
 import { fmt, texTime } from "./lib/tex.js";
 import { PRESETS, DEFAULT_PRESET } from "./lib/presets.js";
@@ -68,7 +69,8 @@ const { state } = store;
 // ── actions the parts of the page call ──
 let crossing = 0;
 const set = (key, value) => { if (state[key] !== value) store.set(key, value); };
-const show = (page) => { set("first", false); set("big", null); if (state.page !== page) { store.patch("time", { playing: false }); store.set("page", page); scrollTo(0, 0); } };
+let from = was.page; // the page to go back to from "Save a picture"
+const show = (page) => { set("first", false); if (page !== "picture") from = page; set("big", null); if (state.page !== page) { store.patch("time", { playing: false }); store.set("page", page); scrollTo(0, 0); } };
 const actions = {
   /** Change part of the input and work everything out again. */
   setInput(part) {
@@ -193,8 +195,9 @@ const helpBtn = h("button", { class: "quiet", type: "button", id: "btnHelp", "ar
 const disc = h("button", { class: "scheme", type: "button", id: "btnScheme", role: "switch", "aria-label": "Dark", on: { click: () => window.Scheme.set(window.Scheme.get() === "dark" ? "light" : "dark") } }, icon("scheme"));
 const drawDisc = () => { const dark = window.Scheme.get() === "dark"; disc.setAttribute("aria-checked", String(dark)); disc.title = dark ? "Switch to light" : "Switch to dark"; };
 const more = h("button", { class: "icon44", type: "button", id: "btnMenu", "aria-label": "Menu" }, icon("more"));
-attachMenu(more, [{ label: "Examples", run: () => examples.open() }, { label: "Help", run: () => help.open() }]);
+attachMenu(more, [{ label: "Examples", run: () => examples.open() }, { label: "Save a picture", run: () => show("picture") }, { label: "Help", run: () => help.open() }]);
 const right = h("div", { class: "right" });
+const pictureBtn = h("button", { class: "quiet", type: "button", id: "btnPicture", on: { click: () => show("picture") } }, "Save a picture"), picture = createPicture(store);
 
 // ── time: one transport ──
 const playBtn = h("button", { class: "btn playb", type: "button", id: "btnPlay" }), out = h("span", { class: "time", id: "timeOut" });
@@ -251,9 +254,17 @@ function stripOf(ids) {
 function layout() {
   const { mode, page, first } = state, phone = mode === "phone", working = page === "working", focus = document.activeElement;
   app.className = `app ${mode} st-${page}${first ? " first" : ""}${state.raised ? " up" : ""}${state.big ? " full" : ""}`;
-  arrange(right, phone ? [disc, more] : [helpBtn, disc]);
+  arrange(right, phone ? [disc, more] : [pictureBtn, helpBtn, disc]);
   arrange(head, phone ? [name, right, tabs.el] : [name, tabs.el, right]);
   tabs.set(page);
+  if (page === "picture") pictureBtn.setAttribute("aria-current", "page"); else pictureBtn.removeAttribute("aria-current");
+  picture.show(page === "picture");
+  if (page === "picture") {
+    if (!phone) picture.side.append(picture.bar);
+    arrange(main, [stale, picture.el, picture.told]);
+    arrange(app, [head, main, phone ? picture.bar : null]);
+    return;
+  }
   arrange(transport, phone ? [playBtn, range, out, speedBtn] : [playBtn, speedBtn, out]);
   const f = figures, left = [problem.el, stale, ...(working ? [steps.el, steps.told] : [first ? reasons.intro : reasons.lines])];
   const shared = phone ? ["plane", "arrows", "time"] : ["plane", "arrows"], chosen = shared.includes(state.figure) ? state.figure : "plane";
@@ -290,10 +301,11 @@ new ResizeObserver(() => rules.later()).observe(main);
 // ── every change, once per frame ──
 let saveTimer = 0;
 const LAYOUT = ["page", "mode", "figure", "big", "first", "raised", "nogl"], SAVED = ["input", "probe", "opts", "page", "pick", "raised", "first"];
-const save = () => storage.set(STATE_KEY, { v: VERSION, input: state.input, ...(state.error ? { worked } : {}), probe: state.probe, opts: state.opts, page: state.page, pick: state.pick, raised: state.raised, ...(state.first ? { first: true } : {}) });
+const save = () => storage.set(STATE_KEY, { v: VERSION, input: state.input, ...(state.error ? { worked } : {}), probe: state.probe, opts: state.opts, page: state.page === "picture" ? from : state.page, pick: state.pick, raised: state.raised, ...(state.first ? { first: true } : {}) });
 function update(s, dirty) {
   problem.update(s, dirty);
   steps.update(s, dirty);
+  picture.update(s, dirty);
   if (LAYOUT.some((k) => dirty.has(k)) || (dirty.has("model") && state.mode !== "desk")) { layout(); dirty = dirty === ALL ? ALL : new Set([...dirty, "layout"]); }
   app.toggleAttribute("data-stale", !!s.error);
   if (dirty.has("error") || dirty.has("model")) { stale.hidden = !s.error; if (s.error) prose(stale, `Below is still $${s.model.typed}$, the last one that worked.`); }
@@ -317,10 +329,10 @@ document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.defaultPrevented) return;
   const typing = e.target.closest?.("input, textarea, select, dialog, [popover]");
   if (e.key === "Escape" && !e.target.closest?.("dialog, [popover]")) {
-    if (state.big) actions.big(state.big); else if (state.pick || state.hover) actions.pick(null);
+    if (state.page === "picture") { if (!picture.stop()) show(from); } else if (state.big) actions.big(state.big); else if (state.pick || state.hover) actions.pick(null);
   } else if (typing) return;
   else if (e.key === "[" || e.key === "]") { actions.nextPick(e.key === "]" ? 1 : -1); e.preventDefault(); }
   // Space plays and pauses, except where it already means something
-  else if (e.key === " " && !e.altKey && !e.target.closest?.("button, a")) { togglePlay(); e.preventDefault(); }
+  else if (state.page !== "picture" && e.key === " " && !e.altKey && !e.target.closest?.("button, a")) { togglePlay(); e.preventDefault(); }
 });
-document.getElementById("skip").addEventListener("click", () => (state.mode === "phone" ? watch : plate).querySelector("button:not([hidden]), canvas[tabindex]")?.focus());
+document.getElementById("skip").addEventListener("click", () => (state.page === "picture" ? picture.el : state.mode === "phone" ? watch : plate).querySelector("button:not([hidden]), canvas[tabindex]")?.focus());

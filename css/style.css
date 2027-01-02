@@ -25,6 +25,13 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 /* laid out to be measured and copied into a picture, never seen */
 .mbench { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; contain: layout; }
 .mbench > * { position: absolute; left: 0; top: 0; }
+/* a page of a saved picture, while it is being set */
+.psheet { font-size: var(--t-body); }
+.psheet .work { margin: 0; }
+.psheet .step:last-child { padding-bottom: 12px; }
+.phead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 26px; }
+.phead .eqs { padding: 0; }
+.from { font-size: 18px; white-space: nowrap; }
 .swatch { position: absolute; width: 0; height: 0; overflow: hidden; visibility: hidden; }
 
 /* ── controls ── */
@@ -188,8 +195,10 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 .picked .eq { color: var(--dim); }
 .pk { transition: color var(--quick) var(--ease); }
 .picked .pk-on, .picked .pk-on * { color: var(--ink); }
-.step.braced { padding-bottom: 58px; }
-.step.braced.two { padding-bottom: 78px; }
+.eq.braced { margin-bottom: 38px; }
+.eq.braced.two { margin-bottom: 58px; }
+.eq.braced:not(:last-child) { margin-bottom: 48px; }
+.eq.braced.two:not(:last-child) { margin-bottom: 70px; }
 /* the signature (js/rules.js) */
 .rules { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 5; }
 .rules path { fill: none; stroke: var(--ink); stroke-width: 1; }
@@ -314,6 +323,30 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 .phone .speed { margin-left: -4px; }
 .phone .transport input[type="range"] { flex: 1; width: 0; height: 44px; }
 .phone .time { min-width: 78px; text-align: right; font-size: 16px; }
+
+/* ── save a picture ── */
+.app.st-picture .main { display: block; }
+.saver { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 40px; align-items: start; padding: 26px 0 40px; }
+.paper { border: 1px solid var(--ink); background: var(--page); overflow: hidden; }
+.paper[data-clear] { background: repeating-conic-gradient(var(--wash) 0 25%, var(--page) 0 50%) 0 0 / 20px 20px; }
+.paper canvas { display: block; width: 100%; height: 100%; }
+.saver .opts { display: grid; gap: 16px; }
+.saver .choice { flex-wrap: wrap; gap: 4px 16px; }
+.saver .choice button { font-size: var(--t-sub); }
+.saver .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.saver .row.wide:not(:has(> :not([hidden]))) { display: none; }
+.saver .quiet { font-size: var(--t-sub); }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--t-sub); }
+.saver .num { width: 84px; }
+.pick { min-height: 36px; padding: 4px 8px; background: var(--plate); border: 1px solid var(--ink-2); border-radius: var(--radius); }
+.say { font-size: var(--t-sub); line-height: 1.5; }
+.savebar { display: flex; gap: 14px; padding-top: 8px; }
+.savebar .btn { min-width: 58px; font-size: var(--t-ui); }
+.mid .saver, .phone .saver { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+.phone .saver { padding-top: 18px; }
+.phone .saver .choice button, .phone .check, .phone .pick { min-height: 44px; }
+.phone .savebar { position: sticky; bottom: 0; z-index: 25; padding: 7px var(--side) calc(7px + env(safe-area-inset-bottom)); background: var(--page); border-top: 1px solid var(--ink); }
+.phone .savebar .btn { min-width: 96px; }
 
 /* ── sheets and the phone's menu ── */
 .sheet { width: min(620px, calc(100% - 24px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; overflow: auto; overscroll-behavior: contain; background: var(--page); color: var(--ink); border: 1px solid var(--ink); }

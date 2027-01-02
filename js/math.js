@@ -85,6 +85,9 @@ export function mathElement(src, size = 13, display = false, words = false, cls 
   return el;
 }
 
+/** Colours for paintMath: a tinted part in its quantity's colour, and the rest in base (a colour, or a function). */
+export const tintOf = (pal, base) => (e) => { const hit = /\bc-(probe|integrand|running|exact)\b/.exec(e.closest(".c-probe, .c-integrand, .c-running, .c-exact")?.className ?? ""); return hit ? pal[hit[1]] : typeof base === "function" ? base(e) : base; };
+
 const ascents = new Map(), pictures = new Map();
 function ascent(ctx, font) {
   let a = ascents.get(font);
@@ -93,13 +96,14 @@ function ascent(ctx, font) {
 }
 
 /**
- * Draw a laid-out KaTeX element with its top-left corner at (x, y). o.color overrides
- * the element's own colour; o.halo is a colour to outline the glyphs with first.
+ * Draw a laid-out element, maths and the words round it, with its top-left corner at
+ * (x, y). o.color is a colour, or a function from a part of it to its colour (tintOf);
+ * o.halo is a colour to outline the glyphs with first.
  * Returns a promise only when the maths contains drawn parts (a root sign, a stretched
  * brace), which have to be decoded before they can be painted.
  */
 export function paintMath(ctx, el, x, y, o = {}) {
-  const base = el.getBoundingClientRect(), root = el;
+  const base = el.getBoundingClientRect(), root = el, colorOf = typeof o.color === "function" ? o.color : (e) => o.color || getComputedStyle(e).color;
   const texts = [], rules = [], range = document.createRange();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node; (node = walker.nextNode()); ) {
@@ -109,12 +113,12 @@ export function paintMath(ctx, el, x, y, o = {}) {
     const r = range.getClientRects()[0];
     if (!r || !r.width) continue;
     const cs = getComputedStyle(node.parentElement);
-    texts.push({ s, x: x + r.left - base.left, top: y + r.top - base.top, font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, color: o.color || cs.color });
+    texts.push({ s, x: x + r.left - base.left, top: y + r.top - base.top, font: `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, color: colorOf(node.parentElement) });
   }
   // fraction bars, overlines and table rules are borders
   for (const e of root.querySelectorAll(".frac-line, .overline-line, .underline-line, .hline, .rule")) {
     const cs = getComputedStyle(e), bw = parseFloat(cs.borderBottomWidth), r = e.getBoundingClientRect();
-    if (bw > 0 && r.width > 0) rules.push({ x: x + r.left - base.left, y: y + r.bottom - base.top - bw, w: r.width, h: Math.max(bw, 0.6), color: o.color || cs.borderBottomColor });
+    if (bw > 0 && r.width > 0) rules.push({ x: x + r.left - base.left, y: y + r.bottom - base.top - bw, w: r.width, h: Math.max(bw, 0.6), color: colorOf(e) });
   }
   ctx.save();
   ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
@@ -131,7 +135,7 @@ export function paintMath(ctx, el, x, y, o = {}) {
   return Promise.all(svgs.map(async (svg) => {
     const r = svg.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const copy = svg.cloneNode(true), color = o.color || getComputedStyle(svg).color;
+    const copy = svg.cloneNode(true), color = colorOf(svg);
     copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     copy.setAttribute("width", String(r.width));
     copy.setAttribute("height", String(r.height));
@@ -162,7 +166,7 @@ export function labelCollector() {
       for (const { src, x, y, o, words } of list) {
         const el = mathElement(src, o.size || 15, false, words, o.italic ? "it" : ""), box = el.getBoundingClientRect();
         const left = x - box.width * { left: 0, center: 0.5, right: 1 }[o.align || "left"], top = y - box.height * { top: 0, middle: 0.5, bottom: 1 }[o.valign || "middle"];
-        const wait = paintMath(ctx, el, left, top, { color: o.color || pal.ink, halo: !plain && o.halo !== false ? pal.plate : null });
+        const wait = paintMath(ctx, el, left, top, { color: tintOf(pal, o.color || pal.ink), halo: !plain && o.halo !== false ? pal.plate : null });
         if (wait) await wait;
       }
     },
