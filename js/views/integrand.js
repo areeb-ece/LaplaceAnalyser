@@ -18,7 +18,7 @@ export function paintIntegrand(g, state, o, cache) {
     Object.assign(cache, { path, fit: o.fit, need: far * 1.08 });
     if (!o.fit) hold(cache, cache.need);
   }
-  const b = frameOf(g.w, g.h, { half: o.fit ? cache.need || 1 : cache.half }), top = axes(g, b, { im: true, same: true, gx: Math.max(40, Math.min(84, g.h / 4.8)) });
+  const b = frameOf(g.w, g.h, { half: (o.fit ? cache.need : cache.half) || 1 }), top = axes(g, b, { im: true, same: true, gx: Math.max(40, Math.min(84, g.h / 4.8)) });
   const px = (k) => [b.X(path.zr[k]), b.Y(path.zi[k])], run = (from, to) => { const out = [], skip = Math.max(1, Math.floor((to - from) / 4000)); for (let k = from; k < to; k += skip) out.push(px(k)); out.push(px(to)); return out; };
   const past = run(0, i), tip = px(i), out = !b.has(...tip);
   inside(ctx, b, () => {

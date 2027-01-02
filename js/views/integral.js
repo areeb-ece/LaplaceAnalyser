@@ -46,7 +46,7 @@ export function paintIntegral(g, state, o, cache) {
     Object.assign(cache, { path, fit: o.fit, need: needOf(state, path, o.fit) });
     if (!o.fit) hold(cache, cache.need);
   }
-  const half = o.fit ? cache.need || 1 : cache.half, b = frameOf(g.w, g.h, { half }), gap = Math.max(40, Math.min(84, g.h / 4.8));
+  const half = (o.fit ? cache.need : cache.half) || 1, b = frameOf(g.w, g.h, { half }), gap = Math.max(40, Math.min(84, g.h / 4.8));
   const top = axes(g, b, { im: true, same: true, gx: gap }), P = (q) => { const z = at(path, q); return [b.X(z[0]), b.Y(z[1])]; };
   const F = evalTransformAt(model, probe), pole = onPole(model, probe) || !Number.isFinite(F.re + F.im), lands = convergence(model, probe) === "converges";
   const i = indexAt(path, t), tip = P(t), O = [b.X(0), b.Y(0)], out = !b.has(...tip), px = (k) => [b.X(path.ir[k]), b.Y(path.ii[k])];

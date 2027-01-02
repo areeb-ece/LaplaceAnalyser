@@ -36,7 +36,13 @@ function splitRows(s) {
   for (const [a, b] of [...cuts, [s.length, s.length]]) { out.push(s.slice(from, a)); from = b; }
   return out;
 }
-const plain = (row) => { let at = -1; walk(row, (tok, i) => { if (tok === "&" && at < 0) at = i; }); return (at < 0 ? row : row.slice(0, at) + row.slice(at + 1)).trim(); };
+// A row without its & signs. They come in pairs: the first of each lines rows up, and the
+// second sets another equation apart from the one before it.
+const plain = (row) => {
+  const at = [];
+  walk(row, (tok, i) => { if (tok === "&") at.push(i); });
+  return [-1, ...at].map((i, k) => { const part = row.slice(i + 1, at[k] ?? row.length); return k && k % 2 === 0 ? `\\quad ${part.trim()}` : part; }).join("").trim();
+};
 const SYSTEM = "\\left\\{\\begin{aligned}";
 /**
  * The rows of a step: [{ tex, system }]. A system of equations, which the step stacks
@@ -101,7 +107,7 @@ export function breakRow(pieces, width) {
   const hang = many ? 0 : rhs > 0 && rhs < width * 0.4 ? rhs : Math.min(28, width * 0.08);
   const lines = [{ from: 0, to: 0, indent: 0 }], last = () => lines.at(-1);
   const fits = (to) => pieces[to - 1].x1 - pieces[last().from].x0 + last().indent <= width;
-  const turn = (i, indent = hang) => { if (last().to > last().from) lines.push({ from: i, to: i, indent }); };
+  const turn = (i, indent = hang) => { if (last().to > last().from) lines.push({ from: i, to: i, indent: Math.max(0, Math.min(indent, width - (pieces[i].x1 - pieces[i].x0))) }); };
   const until = (i, ...kinds) => { let j = i + 1; while (j < n && !kinds.includes(pieces[j].at)) j++; return j; };
   for (let i = 0; i < n; ) {
     const item = until(i, "list");
@@ -117,15 +123,34 @@ export function breakRow(pieces, width) {
   return lines;
 }
 
-/** A piece whose fraction has a long sum on top, with that sum on two lines; or null. */
-export function splitTop(piece) {
+// The factors of a product: a new one starts at each bracket outside every other, and at
+// each mark.
+function factorsOf(s) {
+  const cuts = [0];
+  let depth = 0;
+  for (let i = 0; i < s.length; ) {
+    const mark = s.startsWith(CLASS, i), end = mark ? closing(s, closing(s, i + CLASS.length - 1)) : tokenEnd(s, i), tok = s.slice(i, end), opens = tok === "(" || tok === "\\left" || tok === "\\begin";
+    if ((opens || mark) && !depth && i) cuts.push(i);
+    if (opens) depth++; else if (tok === ")" || tok === "\\right" || tok === "\\end") depth--;
+    i = end;
+  }
+  return cuts.map((from, k) => s.slice(from, cuts[k + 1] ?? s.length));
+}
+// A sum or a product on two lines, as near halfway as it will go. Unchanged if it is short.
+function onTwo(s) {
+  let parts = piecesOf(s).map((p) => p.tex);
+  if (parts.length < 3) parts = parts.length === 1 ? factorsOf(s) : [s];
+  if (parts.length < 2 || s.length < 30) return s;
+  const half = parts.join("").length / 2;
+  let k = 1, run = parts[0].length;
+  while (k < parts.length - 1 && run + parts[k].length / 2 < half) run += parts[k++].length;
+  return `\\begin{gathered}${parts.slice(0, k).join("")}\\\\{}${parts.slice(k).join("")}\\end{gathered}`;
+}
+/** A piece with a fraction too long for a line, its top and its bottom on two lines each; or null. */
+export function splitFraction(piece) {
   const i = piece.indexOf("\\frac{");
   if (i < 0) return null;
-  const a = i + 5, b = closing(piece, a), parts = piecesOf(piece.slice(a + 1, b - 1));
-  if (parts.length < 3) return null;
-  const half = parts.reduce((t, p) => t + p.tex.length, 0) / 2;
-  let k = 1, run = parts[0].tex.length;
-  while (k < parts.length - 1 && run + parts[k].tex.length / 2 < half) run += parts[k++].tex.length;
-  const join = (list) => list.map((p) => p.tex).join("");
-  return `${piece.slice(0, a)}{\\begin{gathered}${join(parts.slice(0, k))}\\\\{}${join(parts.slice(k))}\\end{gathered}}${piece.slice(b)}`;
+  const a = i + 5, b = closing(piece, a), c = closing(piece, b), top = piece.slice(a + 1, b - 1), low = piece.slice(b + 1, c - 1);
+  const out = `${piece.slice(0, a)}{${onTwo(top)}}{${onTwo(low)}}${piece.slice(c)}`;
+  return out === piece ? null : out;
 }

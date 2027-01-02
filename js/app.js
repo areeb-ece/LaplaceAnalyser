@@ -19,7 +19,7 @@ import { fmt, texTime } from "./lib/tex.js";
 import { PRESETS, DEFAULT_PRESET } from "./lib/presets.js";
 
 const STATE_KEY = "laplaceanalyser.state", LAYOUT_KEY = "laplaceanalyser.layout", VERSION = 1;
-const WIDE = matchMedia("(min-width: 1240px)"), MIDDLE = matchMedia("(min-width: 760px)");
+const WIDE = matchMedia("(min-width: 1240px)"), MIDDLE = matchMedia("(min-width: 760px), (min-width: 560px) and (max-height: 479.98px)");
 const modeNow = () => (WIDE.matches ? "desk" : MIDDLE.matches ? "mid" : "phone");
 
 // ── state: the last problem, otherwise the first example ──

@@ -2,7 +2,7 @@
 // the working, for the formula of F(s) and for saved pictures.
 import { h } from "./ui.js";
 import { tex } from "./math.js";
-import { rowsOf, piecesOf, breakRow, splitTop } from "./lib/lines.js";
+import { rowsOf, piecesOf, breakRow, splitFraction } from "./lib/lines.js";
 
 const widthOf = (el) => { const r = (el.querySelector(".katex-html") ?? el).getBoundingClientRect(); return r.width; };
 const join = (pieces) => (pieces[0].at === "rel" || pieces[0].at === "bin" ? "{}" : "") + pieces.map((p) => p.tex).join("");
@@ -40,11 +40,11 @@ export function layMaths(host, src, { width, size, small = size, least = size })
       });
     };
     measure();
-    const long = pieces.map((p) => (p.x1 - p.x0 > width * 0.97 ? splitTop(p.tex) : null));
+    const long = pieces.map((p) => (p.x1 - p.x0 > width * 0.97 ? splitFraction(p.tex) : null));
     if (long.some(Boolean)) { pieces = pieces.map((p, i) => ({ ...p, tex: long[i] ?? p.tex })); measure(); }
     const lines = breakRow(pieces, width);
-    const made = lines.map(({ from, to, indent }) => {
-      const el = h("div", { class: row.el.className });
+    const made = lines.map(({ from, to, indent }, n) => {
+      const el = h("div", { class: row.el.className + (n ? " on" : "") });
       el.style.setProperty("font-size", `${px}px`);
       if (indent) el.style.setProperty("padding-left", `${indent.toFixed(1)}px`);
       over ||= pieces[to - 1].x1 - pieces[from].x0 + indent > width + 1;

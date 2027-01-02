@@ -39,6 +39,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .choice { display: inline-flex; gap: 18px; }
 .choice button { min-height: 34px; padding: 4px 0; background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
 .choice button[aria-checked="true"], .choice button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+@media (forced-colors: active) { .choice button:not([aria-checked="true"], [aria-selected="true"]) { border-bottom-color: Canvas; } }
 .num { width: 78px; height: 36px; padding: 0 var(--s2); background: var(--plate); border: 1px solid var(--ink-2); border-radius: var(--radius); font: 17px var(--f-maths); appearance: textfield; }
 .num::-webkit-inner-spin-button, .num::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .num:focus-visible { outline-offset: 0; }
@@ -94,6 +95,17 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 @media (max-height: 679.98px) {
   .desk .plate, .mid.st-working .plate { position: static; height: auto; grid-template-rows: none; }
   .desk .fig, .mid.st-working .fig { height: 300px; }
+}
+/* a phone on its side: nothing stays fixed, and a figure is never taller than the window */
+@media (max-height: 479.98px) {
+  .head { position: static !important; }
+  .mid.st-integral .fig, .mid.st-integral .f-time, .mid.st-integral .f-integrand, .mid.st-working .fig { height: max(210px, min(300px, calc(100dvh - 24px))); }
+}
+/* fingers need room, however wide the window */
+@media (pointer: coarse) {
+  .choice button, .btn, .quiet, .speed { min-height: 44px !important; }
+  .tool { width: 44px !important; height: 44px !important; }
+  .num, .mf-compact { height: 44px !important; }
 }
 /* one figure on its own fills the page */
 .full .main { display: block; }
@@ -164,6 +176,10 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 .rule { font-size: var(--t-ui); line-height: 1.5; font-style: italic; color: var(--ink-2); }
 .eqs { padding-top: 7px; }
 .eq.small { margin-top: 6px; }
+.eq.on { margin-top: 5px; }
+/* a line is as wide as its maths, so that it can be measured (lines.js) */
+.eq, .eq .katex { white-space: nowrap; }
+.eq .katex-html { display: inline-block !important; }
 /* a step that no line break can fit scrolls by itself, and its cut edge fades */
 .full-step { display: none; }
 .wide .eqs { overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; scrollbar-width: thin; mask-image: linear-gradient(to left, transparent, black 24px); padding-right: 24px; }
@@ -268,6 +284,7 @@ input[type="range"]::-moz-range-thumb { width: 11px; height: 21px; background: v
 .phone .watch { position: sticky; top: 0; z-index: 20; margin: 0 calc(-1 * var(--side)); padding: 0 var(--side) 6px; background: var(--page); border-bottom: 1px solid var(--ink); }
 .phone .strip { gap: 20px; }
 .phone .watch .fh { gap: 0; }
+.phone .no { white-space: normal; }
 .phone .watch .fig { height: 292px; }
 .phone.st-integral .watch .fig { height: 252px; }
 .phone.first .watch .fig { height: 238px; }
