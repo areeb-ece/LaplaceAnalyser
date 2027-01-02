@@ -3,6 +3,8 @@
 Status: **approved and built.** All seven milestones are done. The recommended option
 was approved for decisions D1 to D4; for D5 the name is Laplace Analyser, with the
 wordmark `LAPLACE/ANALYSER`. Section 14 lists what changed while building.
+**Section 19 replaces everything here about the look, the panels and the views**; what is
+said about the engine still holds.
 
 ---
 
@@ -458,3 +460,26 @@ partial fractions:
   $\mathcal{L}\{t^k e^{-t}\} = \frac{k!}{(s+1)^{k+1}}$, not $(k-1)!$ (its own two
   examples, $k = 1, 2$, agree with $k!$). The tool uses $k!$.
 
+## 19. The redesign
+
+The dock of panels became two pages, one for solving a problem and one for seeing the
+integral; `PRODUCT.md` has the idea and the rules. What was decided on the way:
+
+- **The look is this site's own.** `/design/` is no longer loaded and its offline copy is
+  gone. Only the light or dark choice is still shared, through `design.settings`.
+- **Terms are marked by the engine**, not found in its output: each place in `tex.js` that
+  writes something belonging to a pole wraps it in `\htmlClass`. The marks are
+  transparent (`tests/terms.test.js`), so no step changed.
+- **Lines are broken where maths allows**, before an equals sign first and then before a
+  plus or a minus. A fraction too long for a line has its top and bottom split. Only on a
+  phone may the size shrink first, to 15 px. A system of equations is listed on a line.
+- **An equation opens The working**; anything else stays on the page it was typed on. A
+  first visit opens The integral, on the cosine, with one thing to do.
+- **Saved data carries over.** An old layout is read once, to choose the page, and then
+  removed. An old picture of one view becomes that figure; of several, the working and its
+  figures. Every older field is kept.
+- **Ambiguous text is asked about with buttons**, one for each reading. Typing can't be
+  ambiguous, since the box shows where a power or a fraction ends; only pasted or saved
+  text can.
+- `treemap.js` laid out the chosen views in a picture. Nothing uses it now; it is kept with
+  its tests.

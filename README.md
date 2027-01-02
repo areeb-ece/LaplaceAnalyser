@@ -19,38 +19,40 @@ Differential equations through the Laplace transform, down to the integral behin
 
 ## About
 
-Laplace Analyser is a static browser tool that visualizes differential equations through the Laplace transform, including the integrand and the integral behind each value, with many examples from real applications. Type a function, a transform or a differential equation and the same problem is shown several ways at once; any combination of views can be saved as a picture, or as a GIF or video with time playing. I made it while taking EE Mathematics (differential equations and complex analysis) to build a conceptual understanding of the Laplace transform: how and why it works, and why it's useful.
+Laplace Analyser is a static browser tool that visualizes differential equations through the Laplace transform, including the integrand and the integral behind each value, with many examples from real applications. Type a differential equation, a function or a transform. **The working** sets out every step beside the poles and the function in time, and ruled lines join each term to its pole and its curve. **The integral** lets you drag $s$ and watch the integral reach $F(s)$, or not. Either can be saved as a picture, a GIF or a video. I made it while taking EE Mathematics (differential equations and complex analysis) to build a conceptual understanding of the Laplace transform: how and why it works, and why it's useful.
 
 ## Screenshots
 
-![The Solve an ODE layout for y'' + 2y' + 10y = 10: the worked steps, the solution in time, the pole-zero map, and the solution split into one term per pole](docs/images/screenshot.webp)
+![The working for y'' + 2y' + 10y = 10, with the pair of poles −1 ± 3i picked: a brace under its term in the solution, and lines from it to the poles, to their two arrows and to its curve in time](docs/images/screenshot.webp)
+
+![The integral for a damped sine, in dark: the s-plane raised to the size of F(s), the integral as a chain of arrows arriving at F(s), the function in time and the integrand](docs/images/integral.webp)
 
 ## Features
 
-- Input: a differential equation with starting values, a function `f(t)` or a transform `F(s)`
-- Worked steps: the transformed equation, `Y(s)`, its partial fractions and `y(t)`
-- Views
-  - The signal in time, with a cursor you can drag or play
-  - The surface `|F(s)|` over the s-plane, coloured by phase
-  - The pole-zero map, with the region where the integral converges
-  - The integrand `f(t) e^(-st)` at a probe point `s`
-  - The integral added tip to tail, spiralling in to `F(s)` or never settling
-  - The signal as a sum of one `e^(pt)` per pole
-- Drag the probe `s` and every view follows
-- Dockable, resizable panels
+- Input: a differential equation with starting values, a function `f(t)` or a transform `F(s)`, typeset as it is typed
+- The working: the transformed equation, `Y(s)`, its partial fractions and `y(t)`, with the rule used in each step
+- Pick a term anywhere, in a step, on a pole, on an arrow or on a curve, and it is marked everywhere, with what its two numbers do
+- The integral: drag `s` and every figure follows
+  - The s-plane, with the region where the integral converges; flat, or raised to `|F(s)|` and coloured by phase
+  - The integral added tip to tail, spiralling in to `F(s)` or never settling, with a verdict and the reason for it
+  - The integrand `f(t) e^(-st)`
+- One rotating arrow per pole, and their sum
+- Time to drag or play, at four speeds
+- Laid out for a desk, a tablet and a phone; light and dark
 - Eighty examples from circuits, control, mechanics, medicine, economics and more, plus one for each property of the transform
-- Save any combination of views as a PNG, a GIF or a video
+- Save the working, its figures or one figure as a PNG, a GIF or a video
 
 ### Privacy
 
-The page's Content Security Policy includes `connect-src 'none'`: it can't make network requests. There are no analytics. The layout, the last input (and the last one that worked, if the last is unfinished) and the Save image choices are kept in `localStorage` under `laplaceanalyser.*`, and nowhere else. Saved pictures are made in the page and handed straight to the browser's download.
+The page's Content Security Policy includes `connect-src 'none'`: it can't make network requests. There are no analytics. The last input (and the last one that worked, if the last is unfinished), the page you were on and the choices on Save a picture are kept in `localStorage` under `laplaceanalyser.*`. Light or dark is kept under `design.settings`, which my other sites on the same address share. Nothing is kept anywhere else. Saved pictures are made in the page and handed straight to the browser's download.
 
 ## Technologies
 
 - JavaScript (ES modules), HTML, CSS. No build step, no framework, no server.
-- Runtime libraries, vendored into `vendor/` by `npm run vendor` (versions pinned in `scripts/vendor.js`):
-  - Three.js 0.183.0 (the WebGL surface)
+- Runtime libraries, and the typeface, vendored into `vendor/` by `npm run vendor` (versions pinned in `scripts/vendor.js`):
+  - Three.js 0.183.0 (the raised plane)
   - KaTeX 0.19.0 (all maths typesetting)
+  - CMU Concrete, from Computer Modern Web 6.0.2 (every word)
 - `package.json` has no dependencies and there is no lockfile.
 - Dev/test tooling:
   - Node's built-in test runner (`node --test`)
@@ -61,21 +63,29 @@ The page's Content Security Policy includes `connect-src 'none'`: it can't make 
 ### How it's put together
 
 ```text
-index.html              the shell: bar, time strip, workspace, syntax sheet, security policy
-css/style.css           layout and local components, using only the shared tokens
-js/app.js               state, layouts, time transport, what is remembered
-js/store.js             the one shared state; tells every view once per frame what changed
-js/dock.js              the docking workspace: split tree, tabs, drag and drop, separators
-js/palette.js           plot colours resolved from a theme, for canvas and WebGL
-js/plot2d.js            shared 2D drawing: complex-plane axes, ticks, arrows
-js/math.js              KaTeX three ways: in the page, over a canvas, painted onto a canvas
+index.html              the page's empty shell and its security policy
+css/tokens.css          every colour, size and font, light and dark
+css/style.css           layout at the three widths, using only those tokens
+js/theme.js             light or dark, before the first paint
+js/app.js               state, the two pages at each width, time, what is remembered
+js/store.js             the one shared state; tells every part once per frame what changed
+js/problem.js           the kind of problem, the maths box, its keys and the starting values
 js/mathfield.js         the maths box: draws lib/field.js's tree, turns keys and clicks into edits
-js/legend.js            a plot's key, drawn under it on the page and in saved pictures
-js/probe.js             the numerical integral at the probe, shared by two views
-js/ui.js                DOM helpers, icons, the menu, safe storage
-js/views/               one module per view: { id, title, paint, legend, mount }
-js/export/render.js     a saved picture: the chosen views laid out and drawn
-js/export/dialog.js     the Save image sheet; PNG, GIF and video
+js/views/steps.js       the working: the steps, and picking a term in them
+js/lines.js             a long line of maths, set in the width there is
+js/rules.js             the brace under a picked term and the ruled lines to its figures
+js/reasons.js           The integral's left page: s, the verdict, why, and F(s)
+js/figure.js            what every figure on the page has: title line, tools, canvas, labels
+js/figures.js           the five figures: titles, tools, pointer, keys
+js/views/               how each is drawn: plane, surface (raised), arrows, time, integral, integrand
+js/draw.js              shared drawing: plates, axes, arrows, labels that keep clear of curves
+js/palette.js           the colours of a scheme, for canvas and WebGL
+js/math.js              KaTeX three ways: in the page, over a canvas, painted onto a canvas
+js/probe.js             the numerical integral at s, shared by two figures
+js/sheets.js            Examples and Help
+js/ui.js icons.js       DOM helpers, choices, sheets, the menu, safe storage
+js/export/render.js     a saved picture: the working and the figures set on one page and drawn
+js/export/picture.js    the page Save a picture; PNG, GIF and video
 js/lib/                 the math engine (pure: no DOM, runs in Node)
   complex.js poly.js      complex numbers and polynomials
   roots.js                roots and their multiplicities
@@ -87,19 +97,22 @@ js/lib/                 the math engine (pure: no DOM, runs in Node)
   laplace.js              transform, partial fractions, inverse
   ode.js                  equation → Y(s)
   integrate.js            the Laplace integral, numerically
+  terms.js                one term per pole: what can be picked
+  reading.js              what a result means, in words: the verdict, why, what a pole's numbers do
+  lines.js                where a long line of maths may be broken
   gif.js                  a GIF writer: palette by median cut, frame differences, LZW
-  treemap.js              fitting the chosen views into a picture
+  treemap.js              fitting rectangles into a rectangle (not used by the page at present)
   tex.js                  results as TeX and as plain text
   analyse.js              the one entry point: input → model, or a refusal
   presets.js              the examples
-vendor/                 Three.js and KaTeX, pinned (npm run vendor)
-assets/                 fonts, icon, and an offline copy of the shared design
+vendor/                 Three.js, KaTeX and CMU Concrete, pinned (npm run vendor)
+assets/                 the icon
 tests/                  *.test.js (node --test), browser-check.js, serve.js
 ```
 
 #### State
 
-One store holds the input, the model derived from it, the probe, the time cursor, the visible square of the s-plane and the view options. A change marks its key, and one `requestAnimationFrame` callback then tells every visible view which keys changed. That is why dragging the probe in one view repaints the others in the same frame.
+One store holds the input, the model derived from it, the point $s$, the time, the picked term, the page and the part of the s-plane on show. A change marks its key, and one `requestAnimationFrame` callback then tells every part of the page which keys changed. That is why dragging $s$ in one figure repaints the others in the same frame.
 
 #### The maths
 
@@ -120,13 +133,17 @@ with sines and cosines written as pairs of complex exponentials. Such sums are c
 8. **Check**: the polynomial part and the partial fractions must add back up to the fraction they came from, or the input is refused as too ill-conditioned to show.
 9. **Delays**: all of the above is done for each piece $e^{-sT}F_T(s)$ separately, and the inverse of each piece is switched on at $T$.
 
-The integral view never uses the closed form. It integrates $f(t)e^{-st}$ by Simpson's rule, so its agreement with $F(s)$ is a real check. Impulses are the one part added by their definition, $\int \delta^{(k)}(t - T)\,e^{-st}\,dt = e^{-sT}s^k$, not numerically. A step in which a piece switches on is split there, so the rule is never applied across a jump.
+The integral figure never uses the closed form. It integrates $f(t)e^{-st}$ by Simpson's rule, so its agreement with $F(s)$ is a real check. Impulses are the one part added by their definition, $\int \delta^{(k)}(t - T)\,e^{-st}\,dt = e^{-sT}s^k$, not numerically. A step in which a piece switches on is split there, so the rule is never applied across a jump.
 
-#### One drawing function per view
+#### Marks
 
-Each plot is drawn by one function, `paint(g, state, options, cache)`, where `g` holds a canvas context, a size, a palette and a place to put labels. On the page that place is a layer of KaTeX elements over the canvas; for a saved picture the labels are collected and then painted onto the canvas glyph by glyph, read back from KaTeX's own layout, so a picture has exactly the typesetting the page shows. Axis numbers are drawn in KaTeX's faces. The same function serves any theme, any size, with or without the probe and the time cursor, and every frame of an animation.
+As the engine writes a step it notes which pole each part came from, by wrapping it in KaTeX's `\htmlClass`. That is what lets a term be picked. With the wrappers taken out the two strings are identical, and the page's `trust` function lets KaTeX accept that one command and no other.
 
-#### The surface
+#### One drawing function per figure
+
+Each figure is drawn by one function, `paint(g, state, options, cache)`, where `g` holds a canvas context, a size, a palette and a place to put labels. On the page that place is a layer of KaTeX elements over the canvas; for a saved picture the labels are collected and then painted onto the canvas glyph by glyph, read back from KaTeX's own layout, so a picture has exactly the typesetting the page shows. Axis numbers are drawn in KaTeX's faces. The same function serves either scheme, any size, and every frame of an animation.
+
+#### The raised plane
 
 The mesh is a fixed 320 × 320 grid. The vertex shader computes each height from the poles, zeros and gain,
 
@@ -134,40 +151,32 @@ $$\log\lvert F(s)\rvert = \log\lvert K\rvert + \sum_i \log\lvert s - z_i\rvert -
 
 and the fragment shader computes the phase the same way. A new equation changes a few uniforms and nothing is rebuilt, and a frame is drawn only when something changed.
 
-#### The shared design
+#### Colours
 
-The page links the portfolio's design files from the same address:
+Everything is ink on paper except the quantities, which keep one colour and one shape in every figure, in words and in pictures (`css/tokens.css`, `js/palette.js`):
 
-- `/design/tokens.css`: the 15 themes and the shared type, spacing, control and motion scales;
-- `/design/ui.css`: the `sd-` components, the settings panel and the night sky;
-- `/design/fonts.css`: Libre Franklin for text;
-- `/design/theme.js` and `/design/ui.js`: the visitor's saved settings.
+| Quantity | Light | Dark | Shape |
+| --- | --- | --- | --- |
+| $f(t)$, $y(t)$ | `#111111` | `#f2f2f2` | solid line |
+| The point $s$ | `#c62f0c` | `#ff7a55` | ring with a dot |
+| The integrand | `#005c50` | `#12a08c` | arrow, open curve |
+| The running integral | `#a66400` | `#ffc247` | chain of arrows |
+| The closed form $F(s)$ | `#64148c` | `#c98cf5` | diamond |
+| Arrow, pole above the axis | `#12379c` | `#4f83ff` | solid head |
+| Arrow, pole below the axis | `#1f74d1` | `#8cc4ff` | hollow head |
+| Arrow, pole on the axis | `#757062` | `#a39c88` | double shaft |
 
-A theme picked on any of areeb's sites applies here too. When `/design/` is missing (offline, or from a local server), `js/theme.js` links the copy in `assets/design/` and a Light/Dark button appears. Refresh the copy when the master changes:
+The raised plane is the one exception: its hue is the phase, with contour lines as the second cue. `tests/themes.test.js` checks the contrast of each in both schemes.
 
-```bash
-cp ../areeb-ece.github.io/public/design/{tokens,ui}.css assets/design/
-```
-
-Plot colours are palette tokens, one per quantity in every view (`js/palette.js`):
-
-| Quantity | Token |
-| --- | --- |
-| $f(t)$, $y(t)$, and the sum of the phasors | `--c0` |
-| The probe $s$ | `--c4` |
-| The integrand | `--c6` |
-| The running integral | `--c2` |
-| The closed-form $F(s)$ | `--c3` |
-| Phasors: poles above the axis, their conjugates, real poles | `--c5`, `--c7`, `--c1` |
-
-The one exception is the surface, whose hue is the phase itself.
+Light or dark is the one setting shared with my other sites: `js/theme.js` reads the theme chosen on any of them and writes only that field back. Until a choice is made the page follows the system.
 
 #### Vendored libraries
 
 | Library | Version | Used for |
 | --- | --- | --- |
-| Three.js | 0.183.0 | The WebGL surface (core module only), loaded when that view first opens |
-| KaTeX | 0.19.0 | Typesetting all maths: worked steps, plot labels, keys, saved pictures |
+| Three.js | 0.183.0 | The raised plane (core module only), loaded the first time it is raised |
+| KaTeX | 0.19.0 | Typesetting all maths: the working, figure labels, saved pictures |
+| Computer Modern Web | 6.0.2 | CMU Concrete, for every word |
 
 `npm run vendor` copies them from npm into `vendor/`. `package.json` itself has no dependencies.
 
@@ -179,7 +188,7 @@ The one exception is the surface, whose hue is the phase itself.
 - A browser with ES module support. The page does not load from `file://`, so serve the folder rather than opening `index.html` directly.
 - Node 22 and npm, only for the `npm` scripts, the tests and CI
 - Chromium via Playwright, only for the browser check (installed below)
-- WebGL in the browser, for the surface view (Three.js)
+- WebGL in the browser, for the raised plane only
 
 ### Run locally
 
@@ -193,10 +202,10 @@ npm run serve
 
 Then open <http://localhost:8080>. `npm run serve` runs `python3 -m http.server 8080`.
 
-To see it exactly as GitHub Pages serves it, under `/LaplaceAnalyser/` and with the shared design from the portfolio repo checked out next to this one:
+To see it at the address GitHub Pages serves it from, `/LaplaceAnalyser/`:
 
 ```bash
-DESIGN_DIR=../areeb-ece.github.io/public/design node tests/serve.js
+node tests/serve.js
 ```
 
 The live site is at [areeb-ece.github.io/LaplaceAnalyser](https://areeb-ece.github.io/LaplaceAnalyser/).
@@ -213,7 +222,7 @@ The portfolio reserves the path (`laplaceanalyser` in `reservedSlugs` in its `si
 npm test
 ```
 
-What needs no browser: 21 transform pairs, 10 inverse transforms and 14 differential equations against their textbook answers to $10^{-6}$, repeated and resonant poles, every refusal, every example, the numerical integral against $F(s)$ to 1%, the plot colours' contrast in all 15 themes, the GIF writer (read back by an independent decoder) and the layout of views in a picture.
+What needs no browser: 21 transform pairs, 10 inverse transforms and 14 differential equations against their textbook answers to $10^{-6}$, repeated and resonant poles, every refusal, every example, the numerical integral against $F(s)$ to 1%, that marking a step changes nothing in it and that the terms add up to the signal, that breaking a line loses nothing, that the sentence and the verdict always agree, the colours' contrast in both schemes, and the GIF writer (read back by an independent decoder).
 
 ```bash
 npm i --no-save playwright@1.56.1
@@ -221,13 +230,13 @@ npx playwright install --with-deps chromium
 npm run test:browser
 ```
 
-The whole app in Chromium at laptop and phone width: no script errors, no security policy violations, no request leaving the site, no sideways scroll; the probe drives every view in the same frame; panels move, resize, close, reopen and survive a reload; every label is typeset; a PNG, a GIF and a video save with the size and options asked for; storage can be missing or corrupt. Screenshots go to `test-results/screenshots/`.
+The whole site in Chromium, in parts that run a few at a time: every example on both pages at four widths from 320 to 1440 px, with no script error, no security policy violation, no request leaving the site and nothing wider than the screen; $s$ drives every figure in the same frame; a term picked in one place is picked in all; what was typed survives a reload; a PNG, a GIF and a video save with the size and options asked for; storage and WebGL can be missing. Screenshots go to `test-results/screenshots/`. To run only some parts, name them:
 
 ```bash
-DESIGN_DIR=../areeb-ece.github.io/public/design npm run test:browser
+npm run test:browser -- input phone
 ```
 
-The same, with the shared theme, settings panel and sky from the portfolio repo. CI (`.github/workflows/test.yml`) runs all three on every push.
+CI (`.github/workflows/test.yml`) runs both on every push.
 
 ## Usage
 
@@ -239,7 +248,7 @@ The same, with the shared theme, settings panel and sky from the portfolio repo.
 | Function f(t) | Sums and products of numbers, powers of `t`, exponentials, sines and cosines; steps and impulses at any time; and the operators `diff`, `int`, `conv` | `t^2 e^(-2t) + sin(3t)`, `u(t - 1) - u(t - 2)`, `conv(e^(-t), sin(t))` |
 | Transform F(s) | Ratios of polynomials in `s`, each times a delay factor `e^(-Ts)` if wanted | `(s + 3)/((s + 1)(s^2 + 4))`, `e^(-2s)/(s + 1)` |
 
-The **Examples** list has 80 starting points in twelve groups, each with a line on what it models: eleven fields, and one example for each property of the transform:
+**Examples** has 80 starting points in twelve groups, each with a line on what it models: eleven fields, and one example for each property of the transform:
 
 | Field | Among the examples |
 | --- | --- |
@@ -285,7 +294,7 @@ The keys under the box type the same things, for phones and for finding them. A 
 | `y'`, `y''`, `y^(4)`, `dy/dt`, `d^2y/dt^2` | Derivatives of `y`, in an equation. |
 | `1/2`, `pi`, `e`, `sqrt(2)`, `1e-6` | Numbers, anywhere a number is wanted, including starting values. |
 
-Because a power and a fraction show where they end, typing never leaves two readings. Pasted text can: `e^-2t` and `1/2t` are kept as typed and asked about (write `e^(-2t)` or `e^(-2)*t`; `1/(2t)` or `(1/2)*t`), not guessed.
+Because a power and a fraction show where they end, typing never leaves two readings. Pasted text can: `e^-2t` and `1/2t` are kept as typed, with a button for each thing they could mean, typeset. Nothing is guessed.
 
 ### What isn't supported
 
@@ -318,7 +327,7 @@ Each property of the transform is something you can type, and the worked steps s
 | Convolution | `conv(e^(-t), sin(t))` | $\mathcal{L}\{f * g\} = F(s)\,G(s)$, then inverted |
 | Partial fractions | `(s + 1)/((s + 2)(s + 3))` | unknowns $A, B, \dots$, both sides times the denominator, the coefficients equated, the system solved |
 
-- **Time delay.** A signal is a sum of pieces, each switched on at some time $T$ and written in $t - T$; its transform is $\sum_T e^{-sT} F_T(s)$. A transform typed with delay factors is split the same way and each piece inverted on its own. The time plot jumps where a piece switches on; the pole-zero map leaves out zeros, because a delay factor gives infinitely many. A pole of one piece can cancel against another's: a rectangular pulse, $\frac{e^{-s} - e^{-2s}}{s}$, has no pole at $0$, so its integral converges for every $s$. The tool works this out from the pieces' residues rather than taking the union of their poles.
+- **Time delay.** A signal is a sum of pieces, each switched on at some time $T$ and written in $t - T$; its transform is $\sum_T e^{-sT} F_T(s)$. A transform typed with delay factors is split the same way and each piece inverted on its own. The time figure jumps where a piece switches on; the s-plane leaves out zeros, because a delay factor gives infinitely many. A pole of one piece can cancel against another's: a rectangular pulse, $\frac{e^{-s} - e^{-2s}}{s}$, has no pole at $0$, so its integral converges for every $s$. The tool works this out from the pieces' residues rather than taking the union of their poles.
 - **Derivative.** A plain expression such as `e^t` runs smoothly through $t = 0$, so $f(0^-)$ is its value there. A step does not: $u(0^-) = 0$, and the jump becomes an impulse, $u' = \delta$. Both cases are the lecture's examples.
 - **Equating coefficients** is shown when the poles are real (of any order) or simple complex pairs, with 2 to 5 unknowns. The solution is the one the residues give, checked against the system before it is shown.
 
@@ -329,63 +338,61 @@ Each property of the transform is something you can type, and the worked steps s
 - A product sifts: $g(t)\,\delta(t) = g(0)\,\delta(t)$, and $g(t)\,\delta'(t) = g(0)\,\delta'(t) - g'(0)\,\delta(t)$.
 - In an equation, an impulse on the right is a blow at $t = 0$. The starting values are the ones just before it, at $t = 0^-$, which is what the transform uses; $y$ or its derivatives jump at $t = 0^+$.
 - Impulses alone have no poles, so their integral converges for every $s$.
-- **Time domain:** an arrow at $t = 0$ labelled with the impulses. Every value plotted or read out is at $t > 0$, where impulses are zero.
+- **Time:** an arrow at $t = 0$ labelled with the impulses. Every value plotted or read out is at $t > 0$, where impulses are zero.
 - **Integral:** the impulses add $\sum_k d_k s^k$ at once, between $t = 0^-$ and $0^+$. They are the first arrow, from the origin; the numerical integral carries on from its tip.
-- **Integrand** and **Decomposition:** an impulse has no point to plot and no pole, so each view names it in its key.
+- **Integrand** and **arrows:** an impulse has no point to plot and no pole, so each figure says it is left out.
 
-### The views
+### The two pages
 
-| View | Shows |
+The problem is at the top of both pages, and they share the time and everything you pick.
+
+**The working** is for solving something. Each step has its rule beside it, and a dotted line under every part that came from a pole. Point at one, or at a cross, an arrow or a curve, and that term is picked: the rest of the page steps back, a brace names its pole and says what the two numbers in it do, and on a wide screen ruled lines join it to its figures.
+
+| Figure | Shows |
 | --- | --- |
-| Input | The three modes, the maths boxes, starting values and examples. |
-| Worked steps | The transformed equation, $Y(s)$, its partial fractions and $y(t)$. |
-| Time domain | $f(t)$ or $y(t)$, with the time cursor. Click or drag to move it. |
-| S-plane surface | Height is $\lvert F(s)\rvert$, hue is $\arg F(s)$. Poles are spikes, cut at the height limit. |
-| Pole-zero map | Poles (×), zeros (○) unless there is a delay, the region where the integral converges, and the probe. |
-| Integrand | $f(t)e^{-st}$ traced in the complex plane up to the time cursor. |
-| Integral | $\int_{0^-}^t f(\tau)e^{-s\tau}\,d\tau$ as arrows laid tip to tail, with $F(s)$ marked. |
-| Decomposition | One phasor per pole, its residue times $e^{pt}$, summed tip to tail to give $f(t)$. |
+| $s$-plane | Poles (×) and zeros (○). |
+| One arrow per pole | Each pole's residue times $e^{pt}$, and all of them tip to tail giving $f(t)$. |
+| $f(t)$ | The function in time, with the picked term over it. |
 
-Two things drive every view: the **time cursor** $t$ (the strip under the title bar) and the **probe** $s$ (drag it on the surface or the pole-zero map, or type it in the strip).
+**The integral** is for seeing why the transform is what it is. Drag $s$, or type it.
 
-When the probe is left of the region of convergence the integral view shows the arrows running away and says so, while the surface still has a height there. That height is the analytic continuation of $F(s)$: the closed form, valid beyond where the integral is.
+| Figure | Shows |
+| --- | --- |
+| $s$-plane | The same, with $s$ and the region where the integral converges. **Raised**, its height is $\lvert F(s)\rvert$ and its hue $\arg F(s)$, with the poles as chimneys cut at the height limit. At full size it is shown both ways at once. |
+| Integral so far | $\int_{0^-}^t f(\tau)e^{-s\tau}\,d\tau$ as arrows laid tip to tail, with $F(s)$ marked. |
+| $f(t)$ | The function in time. |
+| Integrand | $f(t)e^{-st}$ traced in the complex plane. |
+
+Left of the region of convergence the arrows run away and the page says so, while the raised plane still has a height there. That height is the analytic continuation of $F(s)$: the closed form, valid beyond where the integral is.
 
 ### Saving pictures
 
-**Save image** opens a sheet with the picture on the right and its options on the left.
+**Save a picture** is a page with a live preview, which is the picture itself.
 
-| Option | Choices |
+| Choice | Options |
 | --- | --- |
-| Views and their sizes | Any of the seven plots and the worked steps, each small, medium or large. They are arranged to fill the picture, each as near its best shape as the others allow. |
-| Format | PNG, a GIF, or a video (MP4 or WebM, whichever the browser records). |
-| Shape | 16:9, 3:2, 4:3, 1:1, 3:4, 9:16, or any width and height up to 4096 px. |
-| Text and lines | Small, normal or large, independent of the picture's size in pixels. |
-| Sheet | The current theme, dark, or light for print; and a see-through background. |
-| Show | The title block (the problem, typeset), panel titles, keys and values, the probe point $s$, the time cursor. |
+| What | The working and its figures, the working, or one figure. |
+| Kind | PNG, a GIF, or a video (MP4 or WebM, whichever the browser records). |
+| Shape | As tall as the working needs, 16:9, 3:2, 4:3, 1:1, 3:4, 9:16, or any width and height up to 4096 px. |
+| Colours | Light for print, dark, or as on screen; and a see-through background. |
+| Size, text and labels | The width in pixels, three sizes of text, and whether to show the title, names and values, the phase key, $s$ and the time now. |
 | Time playing | For a GIF or video: how many seconds, and how many frames a second. Time runs from 0 to the end of the window. |
 
-- With the probe point switched off it disappears from the surface and the pole-zero map; if a view still depends on $s$, the picture's footer says which $s$ it is for.
-- With the time cursor switched off, a still shows the whole window with no cursor line, dot or value.
-- The credit line is always there, as in the other tools.
+- The line "made by areeb" is always there, as in my other tools.
 - A GIF is encoded in the page (`js/lib/gif.js`); a video is recorded live, so it takes as long as the clip.
-
-### Panels
-
-Every view is a panel. Drag a panel's tab onto the edge of another to split it, or onto its middle to share it as tabs. Drag the gap between two panels to resize them. Each panel can be maximized or closed, and reopened from **Views**. Three layouts are built in (Overview, Probe an s value, Solve an ODE), and **Reset** goes back to the first. The layout and the last input are remembered in this browser.
-
-Below 900 px wide the panels stack in one column instead.
 
 ### Keys
 
 | Key | Does |
 | --- | --- |
-| `Space` | Play or pause time. |
-| Arrow keys | On the surface or the pole-zero map: move the probe (`Shift` for bigger steps). On the time plot: move the cursor. On a gap between panels: resize them. On a tab: switch tabs. |
-| `Alt` + arrow keys | On the surface: turn the camera. |
-| `+` `−` | On the surface or the pole-zero map: zoom. |
-| `Esc` | Restore a maximized panel. |
+| `Space` | Play or pause. |
+| `[` `]` | Step through the poles. |
+| Arrow keys | On the $s$-plane: move $s$ by 0.1 (`Shift` for 1, `Alt` for 0.01). On the time figure: move in time. In the working: step through the terms. |
+| `Alt` + arrow keys | On the raised plane: turn it. |
+| `+` `−` `0` | On the $s$-plane: zoom in, zoom out, fit. |
+| `Esc` | Let go of what is picked, or go back from full size or from saving. |
 
-Everything a mouse can do has a keyboard route. A panel is moved with its **⋯** menu (dock left, right, top or bottom, or join the next panel).
+Everything a mouse can do has a keyboard route, and on a phone a swipe always scrolls unless it starts on $s$.
 
 ## Project Status
 
@@ -396,8 +403,9 @@ No new features are planned for now.
 
 ## Credits
 
-- The views are inspired by 3Blue1Brown's video on the Laplace transform. The code and drawings here are this project's own.
+- The figures are inspired by 3Blue1Brown's video on the Laplace transform. The code and drawings here are this project's own.
 - Three.js and KaTeX, both MIT, vendored in `vendor/`.
+- CMU Concrete, by Donald Knuth and the Computer Modern Unicode project, under the SIL Open Font License, vendored in `vendor/cmu-concrete/`.
 - The mononoki and Libre Franklin fonts, under the SIL Open Font License (texts in `vendor/` and `assets/fonts/`, e.g. `assets/fonts/OFL-mononoki.txt`).
 - The look comes from the shared design of the [portfolio](https://areeb-ece.github.io), linked from `/design/` with an offline copy in `assets/design/`.
 
